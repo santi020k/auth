@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 
 import {
   enforceOwnerAuthRequest,
+  isRecentAuthentication,
+  normalizeAuthEmail,
   normalizeOwnerEmail,
   type OwnerAuthPolicyOptions,
   resolveOwnerAuthPolicy,
@@ -24,13 +26,61 @@ void describe("owner auth policy", () => {
     const policy = resolveOwnerAuthPolicy(options());
     assert.deepEqual(policy, {
       basePath: "/api/auth",
+      baseURL: "https://planner.example.com",
       cookiePrefix: "example-owner",
       origin: "https://planner.example.com",
       ownerEmail: "owner@example.com",
       relyingPartyId: "planner.example.com",
       secureCookies: true,
+      tableNames: {
+        account: "account",
+        passkey: "passkey",
+        rateLimit: "rateLimit",
+        session: "session",
+        user: "user",
+        verification: "verification",
+      },
     });
+    assert.equal(normalizeAuthEmail(" MEMBER@EXAMPLE.COM "), "member@example.com");
     assert.equal(normalizeOwnerEmail(" OWNER@EXAMPLE.COM "), "owner@example.com");
+  });
+
+  void it("separates the API base URL from a browser and WebAuthn origin", () => {
+    const policy = resolveOwnerAuthPolicy(
+      options({
+        baseURL: "https://api.observatory.example.com",
+        browserOrigin: "https://observatory.example.com",
+      }),
+    );
+    assert.deepEqual(policy, {
+      basePath: "/api/auth",
+      baseURL: "https://api.observatory.example.com",
+      cookiePrefix: "example-owner",
+      origin: "https://observatory.example.com",
+      ownerEmail: "owner@example.com",
+      relyingPartyId: "observatory.example.com",
+      secureCookies: true,
+      tableNames: {
+        account: "account",
+        passkey: "passkey",
+        rateLimit: "rateLimit",
+        session: "session",
+        user: "user",
+        verification: "verification",
+      },
+    });
+  });
+
+  void it("resolves collision-safe model names from one validated prefix", () => {
+    const policy = resolveOwnerAuthPolicy(options({ tablePrefix: "owner_v2" }));
+    assert.deepEqual(policy.tableNames, {
+      account: "owner_v2_account",
+      passkey: "owner_v2_passkey",
+      rateLimit: "owner_v2_rateLimit",
+      session: "owner_v2_session",
+      user: "owner_v2_user",
+      verification: "owner_v2_verification",
+    });
   });
 
   void it("allows HTTP only for local development origins", () => {
@@ -48,6 +98,17 @@ void describe("owner auth policy", () => {
   void it("requires a unique cookie prefix and a strong application secret", () => {
     assert.throws(() => resolveOwnerAuthPolicy(options({ cookiePrefix: "x" })), /owner_auth_cookie_prefix_invalid/u);
     assert.throws(() => resolveOwnerAuthPolicy(options({ secret: "short" })), /owner_auth_secret_invalid/u);
+  });
+
+  void it("checks consumer-defined step-up freshness at exact boundaries", () => {
+    const now = Date.parse("2026-09-25T12:00:00.000Z");
+    assert.equal(isRecentAuthentication({ authenticatedAt: "2026-09-25T11:45:00.000Z" }, 15 * 60, now), true);
+    assert.equal(isRecentAuthentication({ authenticatedAt: "2026-09-25T11:44:59.999Z" }, 15 * 60, now), false);
+    assert.equal(isRecentAuthentication({ authenticatedAt: "invalid" }, 15 * 60, now), false);
+    assert.throws(
+      () => isRecentAuthentication({ authenticatedAt: "2026-09-25T12:00:00.000Z" }, 0, now),
+      /auth_step_up_max_age_invalid/u,
+    );
   });
 
   void it("rejects unsafe cross-origin requests before Better Auth handles them", async () => {

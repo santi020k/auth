@@ -13,9 +13,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@better-auth/passkey": "catalog:",
+    "@santi020k/auth-client": "workspace:*",
     "@santi020k/auth-cloudflare": "workspace:*",
-    "better-auth": "catalog:",
+    "@santi020k/auth-hono": "workspace:*",
     "hono": "catalog:"
   },
   "devDependencies": {

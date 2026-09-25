@@ -2,7 +2,7 @@
   "name": "@santi020k/auth-cloudflare",
   "version": "0.1.0",
   "private": true,
-  "description": "Owner-only Better Auth policy for Hono applications running on Cloudflare Workers and D1.",
+  "description": "Isolated single-owner and multi-user Better Auth policy for Cloudflare Workers and D1.",
   "license": "MIT",
   "author": {
     "name": "Santiago Molina",
@@ -31,13 +31,14 @@
   },
   "dependencies": {
     "@better-auth/passkey": "catalog:",
+    "@santi020k/auth-migrations": "workspace:*",
     "better-auth": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@santi020k/auth-testing": "workspace:*",
     "@types/node": "catalog:",
     "hono": "catalog:",
-    "miniflare": "catalog:",
     "typescript": "catalog:"
   },
   "engines": {

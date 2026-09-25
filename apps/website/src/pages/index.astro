@@ -3,9 +3,8 @@ import { Badge, ButtonLink, Card, CodeTabs } from "@santi020k/lumen-astro";
 
 import packageManifest from "../../../../packages/auth-cloudflare/package.json";
 import BaseLayout from "../layouts/BaseLayout.astro";
+import { homePage, homeStructuredData, siteDescription } from "../lib/seo";
 
-const description =
-  "Owner-only email-code and passkey authentication policy for Hono applications running on Cloudflare Workers and D1.";
 const npmPackageURL = "https://www.npmjs.com/package/@santi020k/auth-cloudflare";
 const packageVersion = packageManifest.version;
 const repositoryURL = "https://github.com/santi020k/auth";
@@ -46,6 +45,22 @@ app.all("/api/auth/*", (context) =>
     value: "worker",
   },
   {
+    code: `const auth = createMultiUserAuth({
+  appName: "Example team workspace",
+  authorizeEmail: async (email) =>
+    Boolean(await findActiveMember(env.DB, email)),
+  baseURL: env.AUTH_BASE_URL,
+  cookiePrefix: "example-members",
+  database: env.AUTH_DB,
+  secret: env.AUTH_SECRET,
+  sendVerificationOTP: ({ email, otp }) =>
+    sendLoginCode(env, email, otp),
+});`,
+    label: "Multi-user",
+    language: "typescript",
+    value: "multi-user",
+  },
+  {
     code: `const identity = await ownerAuth.resolveSession(
   context.req.raw.headers,
 );
@@ -60,14 +75,14 @@ if (!identity) {
 ] as const;
 
 const boundaries = [
-  ["Identity", "One exact owner email per application"],
+  ["Identity", "One owner or a consumer-approved member set"],
   ["Persistence", "A dedicated D1 database and app-owned migrations"],
   ["Browser", "Exact origin, cookie prefix, and WebAuthn relying-party ID"],
   ["Recovery", "A consumer-owned recovery policy and delivery provider"],
 ] as const;
 ---
 
-<BaseLayout description={description} title="santi020k auth">
+<BaseLayout page={homePage} structuredData={homeStructuredData}>
   <section class="hero" aria-labelledby="hero-title">
     <div class="hero-copy">
       <div class="hero-meta" aria-label="Package status">
@@ -79,8 +94,8 @@ const boundaries = [
         Share authentication policy. <span>Never share identity state.</span>
       </h1>
       <p class="hero-summary">
-        A focused email-code and passkey foundation for Santiago-owned Cloudflare applications. Better Auth handles the
-        protocol; each product keeps its own users, sessions, secrets, cookies, and recovery path.
+        {siteDescription} Better Auth handles the protocol; each product keeps its own users, sessions, secrets,
+        cookies, and recovery path.
       </p>
       <div class="hero-actions">
         <ButtonLink href="#integrate" showArrow>
@@ -88,6 +103,9 @@ const boundaries = [
         </ButtonLink>
         <ButtonLink href={repositoryURL} newTab variant="secondary" showArrow>
           View the source
+        </ButtonLink>
+        <ButtonLink href="/multi-user" variant="secondary" showArrow>
+          Multi-user guide
         </ButtonLink>
       </div>
       <p class="package-availability" id="package-availability">

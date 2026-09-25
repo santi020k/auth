@@ -1,10 +1,7 @@
-import { passkeyClient } from "@better-auth/passkey/client";
-import { createAuthClient } from "better-auth/client";
-import { emailOTPClient } from "better-auth/client/plugins";
+import { createSantiAuthClient } from "@santi020k/auth-client";
 
-const authClient = createAuthClient({
+const authClient = createSantiAuthClient({
   baseURL: window.location.origin,
-  plugins: [emailOTPClient(), passkeyClient()],
 });
 
 const emailInput = document.querySelector<HTMLInputElement>("#email");
