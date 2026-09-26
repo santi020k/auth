@@ -54,7 +54,7 @@ test("documents multi-user access without moving product authorization into the 
 
   await expect(page).toHaveTitle("Multi-user authentication · santi020k auth");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("More accounts, without a shared account system.");
-  await expect(page.getByText("Planned for v0.3.0", { exact: true })).toBeVisible();
+  await expect(page.getByText("v0.1.0", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("createMultiUserAuth", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("navigation", { name: "On this page" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Authentication mode comparison" })).toBeVisible();

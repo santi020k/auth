@@ -1,8 +1,11 @@
 ---
 import { Badge, ButtonLink, Card, CodeTabs } from "@santi020k/lumen-astro";
 
+import packageManifest from "../../../../packages/auth-cloudflare/package.json";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { multiUserPage, multiUserStructuredData } from "../lib/seo";
+
+const packageVersion = packageManifest.version;
 
 const setupExamples = [
   {
@@ -86,7 +89,7 @@ if (member?.role !== "administrator") {
     <div>
       <div class="hero-meta" aria-label="Feature status">
         <Badge variant="success">Multi-user</Badge>
-        <span>Planned for v0.3.0</span>
+        <span>v{packageVersion}</span>
       </div>
       <h1 id="multi-user-title">More accounts, without a shared account system.</h1>
       <p>
