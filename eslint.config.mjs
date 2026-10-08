@@ -2,6 +2,12 @@ import { defineConfig } from "@santi020k/eslint-config-basic";
 
 export default await defineConfig(
   {
+    formatting: {
+      arrowParens: "always",
+      commaDangle: "always-multiline",
+      quotes: "double",
+      semi: true,
+    },
     features: {
       "astro-doctor": true,
     },
@@ -28,8 +34,6 @@ export default await defineConfig(
   {
     files: ["**/*.{astro,js,mjs,ts}"],
     rules: {
-      "@stylistic/arrow-parens": ["warn", "always"],
-      "@stylistic/comma-dangle": ["warn", "always-multiline"],
       "@stylistic/function-call-argument-newline": "off",
       "@stylistic/implicit-arrow-linebreak": "off",
       "@stylistic/max-len": "off",
@@ -42,8 +46,6 @@ export default await defineConfig(
       ],
       "@stylistic/operator-linebreak": "off",
       "@stylistic/padding-line-between-statements": "off",
-      "@stylistic/quotes": ["warn", "double", { avoidEscape: true }],
-      "@stylistic/semi": ["warn", "always"],
       "func-style": "off",
     },
   },

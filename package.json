@@ -62,7 +62,8 @@
     "lint-staged": "catalog:",
     "prettier": "catalog:",
     "prettier-plugin-astro": "catalog:",
-    "publint": "catalog:"
+    "publint": "catalog:",
+    "typescript": "catalog:"
   },
   "lint-staged": {
     "*.{astro,css,html,js,json,jsonc,md,mjs,ts,yaml,yml}": [
