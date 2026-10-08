@@ -142,15 +142,6 @@ const boundaries = [
               <p>Users · sessions · secrets</p>
             </div>
           </div>
-          <p class="private-heading">Kept inside every consumer</p>
-          <dl class="boundary-list">
-            {boundaries.map(([term, detail]) => (
-              <div>
-                <dt>{term}</dt>
-                <dd>{detail}</dd>
-              </div>
-            ))}
-          </dl>
           <div class="contract-footer">
             <span aria-hidden="true"></span>
             No cross-application account system
@@ -159,6 +150,18 @@ const boundaries = [
       </ScrollReveal>
     </aside>
   </section>
+
+  <div class="consumer-boundaries" role="group" aria-label="Kept inside every consumer">
+    <p class="card-kicker">Kept inside every consumer</p>
+    <dl class="boundary-list">
+      {boundaries.map(([term, detail]) => (
+        <div>
+          <dt>{term}</dt>
+          <dd>{detail}</dd>
+        </div>
+      ))}
+    </dl>
+  </div>
 
   <section class="section" id="architecture" aria-labelledby="architecture-title">
     <ScrollReveal class="section-heading" animation="fade" duration="standard">

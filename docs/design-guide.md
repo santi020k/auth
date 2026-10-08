@@ -1,7 +1,7 @@
 # Auth documentation design
 
 Auth keeps its own forest, cream, and copper identity. The documentation follows the sculpted composition of
-Santiago's website and theme projects: calm reading surfaces, a raised identity tab, clear type, and open numbered
+Santiago's website and theme projects: calm reading surfaces, a consistent navigation dock, clear type, and open numbered
 rows. It does not import their purple palette or their personal content.
 
 ## Shared shell
@@ -10,9 +10,9 @@ rows. It does not import their purple palette or their personal content.
 progress, navigation, and footer. `SiteHeader.astro` owns the responsive navigation composition.
 
 - Align the header, opening surface, sections, and footer to a 72rem grid with responsive gutters.
-- The identity tab joins the first solid surface. After scrolling, the header becomes a compact opaque dock.
+- The header is a compact opaque dock from the first render. Scrolling adds a subtle shadow without changing its shape.
 - Keep the Auth lock mark and name. Use copper for small emphasis and forest for identity and interaction.
-- Desktop navigation marks the current route with `aria-current="page"` and a fine underline.
+- Desktop navigation marks the current route with `aria-current="page"` and a forest-tinted active surface. Desktop navigation starts at 60rem; the sheet closes when entering that breakpoint.
 - Mobile navigation uses Lumen `Sheet`, `NavigationMenu`, `Button`, and public trigger/close attributes. Native dialog
   behavior owns the focus boundary, Escape, backdrop dismissal, and focus return. The sheet scrolls on short screens.
 - External HTTP links open in a new tab with `noopener noreferrer`. Internal and section links keep native navigation.
@@ -24,11 +24,13 @@ progress, navigation, and footer. `SiteHeader.astro` owns the responsive navigat
 Use the existing system sans-serif stack and a monospace stack for code and compact technical labels. Titles use
 500 weight, tight tracking, and readable line height; body text stays in `ink-soft`. Never truncate a title.
 
-- The overview pairs an editorial headline with a real diagram of shared policy and separate application state.
+- The overview uses an open editorial headline beside a dark forest diagram of shared policy and separate application state.
+  Detailed consumer responsibilities sit in a ruled band beneath the hero.
 - Security and package responsibilities use open rows with fine rules. Avoid decorative cards nested inside cards.
-- The integration section is a single dark forest surface. Its scoped semantic tokens keep code examples readable
+- The diagram and integration section share scoped dark forest tokens. These keep code examples readable
   in both themes; examples continue to use Lumen `CodeTabs` for copy and keyboard behavior.
-- Reading pages use Lumen `Anchor` with a 128px activation offset and a sticky, open table of contents on desktop.
+- Reading pages use Lumen `Anchor` with a 128px activation offset and a sticky table of contents on desktop. One inset surface contains navigation and article; overflow is constrained to
+  code and tables so the table of contents remains sticky.
 - Use `ButtonLink` with `variant="unstyled"` and the consumer-owned `action-primary` or `action-secondary` class for
   sculpted actions. Primary actions have an arrow compartment; secondary actions stay visually quiet.
 - Keep version badges and installation examples derived from package manifests. Describe release maturity and

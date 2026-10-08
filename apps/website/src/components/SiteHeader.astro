@@ -20,7 +20,7 @@ const isCurrent = (href: string) => !href.includes("#") && href === pathname;
       <span class="brand-name">
         auth<span class="brand-period">.</span>
       </span>
-      <span class="brand-caption">by santi020k</span>
+      <span class="brand-caption">Documentation</span>
     </a>
     <NavigationMenu class="desktop-navigation" aria-label="Primary navigation" variant="unstyled">
       {navigation.map(({ href, label }) => (
@@ -100,7 +100,7 @@ const isCurrent = (href: string) => !href.includes("#") && href === pathname;
   syncHeader();
   window.addEventListener("scroll", syncHeader, { passive: true });
 
-  const desktop = window.matchMedia("(min-width: 68rem)");
+  const desktop = window.matchMedia("(min-width: 60rem)");
   desktop.addEventListener("change", ({ matches }) => {
     const navigation = document.querySelector<HTMLDialogElement>("#mobile-navigation");
     if (matches && navigation?.open) navigation.close();

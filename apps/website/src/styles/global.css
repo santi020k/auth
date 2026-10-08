@@ -104,51 +104,29 @@ main {
   position: sticky;
   z-index: 30;
   top: 1rem;
-  margin-top: 1.5rem;
+  margin-top: 1rem;
 }
 .site-header-shell {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 4.75rem;
+  min-height: 4.25rem;
   gap: 1rem;
-  padding-right: 1rem;
-  border-radius: 1.2rem 1.2rem 0 0;
-  background: hsl(var(--canvas));
+  padding: 0.5rem 0.75rem;
+  border: 1px solid hsl(var(--line) / 0.7);
+  border-radius: 1rem;
+  background: hsl(var(--surface));
 }
 .site-header[data-scrolled] .site-header-shell {
-  border: 1px solid hsl(var(--line) / 0.7);
-  border-radius: 1.2rem;
-  background: hsl(var(--surface));
-  box-shadow: 0 0.5rem 2rem hsl(var(--ink) / 0.05);
-}
-.site-header[data-scrolled] .brand {
-  border-radius: 1.2rem;
-}
-.site-header[data-scrolled] .brand::after {
-  display: none;
+  box-shadow: 0 0.5rem 2rem hsl(var(--ink) / 0.08);
 }
 .brand {
-  position: relative;
-  align-self: stretch;
   display: flex;
   align-items: center;
   flex-shrink: 0;
   gap: 0.6rem;
-  padding: 1rem 3rem 1rem 1.5rem;
-  border-radius: 1.2rem 1.2rem 0 0;
-  background: hsl(var(--surface));
+  padding: 0.25rem 0.5rem;
   text-decoration: none;
-}
-.brand::after {
-  position: absolute;
-  right: -1.5rem;
-  bottom: 0;
-  width: 1.6rem;
-  height: 1.6rem;
-  background: hsl(var(--surface));
-  clip-path: polygon(0 0, 100% 100%, 0 100%);
-  content: "";
 }
 .brand-name {
   font-size: 1.8rem;
@@ -168,7 +146,7 @@ main {
   display: flex;
   align-items: center;
   gap: 0.1rem;
-  margin-left: auto;
+  margin-inline: auto;
   padding-inline: 0.5rem;
 }
 .desktop-navigation a {
@@ -190,19 +168,16 @@ main {
   background: hsl(var(--surface-muted));
   color: hsl(var(--ink));
 }
-.desktop-navigation a[aria-current="page"]::after {
-  position: absolute;
-  right: 0.85rem;
-  bottom: 0.15rem;
-  left: 0.85rem;
-  height: 2px;
-  background: hsl(var(--brand));
-  content: "";
+.desktop-navigation a[aria-current="page"] {
+  background: hsl(var(--brand-soft));
+  color: hsl(var(--brand));
 }
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.5rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid hsl(var(--line) / 0.7);
 }
 .site-theme-toggle[data-slot] {
   display: inline-flex;
@@ -265,7 +240,7 @@ main {
 .mobile-navigation[data-ui-sheet] {
   position: fixed;
   inset: 1.5rem 0 auto;
-  width: min(var(--site-width), calc(100% - var(--site-gutter) * 2));
+  width: min(32rem, calc(100% - var(--site-gutter) * 2));
   max-width: none;
   height: auto;
   max-height: calc(100dvh - 3rem);
@@ -374,25 +349,19 @@ main {
 }
 
 .hero,
-.docs-hero,
-.not-found {
-  border-radius: 0 var(--site-radius) var(--site-radius) var(--site-radius);
-  background: hsl(var(--surface));
-}
-.hero,
 .docs-hero {
   display: grid;
-  grid-template-columns: minmax(0, 1.18fr) minmax(17rem, 0.82fr);
-  gap: clamp(2rem, 5vw, 5rem);
+  grid-template-columns: minmax(0, 1.25fr) minmax(19rem, 0.85fr);
+  gap: clamp(2rem, 5vw, 4rem);
   align-items: center;
-  padding: clamp(3rem, 6vw, 5rem) clamp(1.5rem, 4vw, 3.5rem);
+  padding-block: clamp(3.5rem, 6vw, 5.5rem);
 }
 .hero > *,
 .docs-hero > * {
   min-width: 0;
 }
 .hero {
-  min-height: 42rem;
+  min-height: 38rem;
 }
 .hero-meta {
   display: flex;
@@ -412,9 +381,9 @@ main {
   font-size: 0.65rem;
 }
 .hero-copy h1 {
-  max-width: 13ch;
-  margin: 1.75rem 0 1.5rem;
-  font-size: clamp(3rem, 5.5vw, 4.85rem);
+  max-width: 17ch;
+  margin: 1.5rem 0;
+  font-size: clamp(3rem, 5vw, 4.5rem);
   font-weight: 500;
   letter-spacing: -0.055em;
   line-height: 1.025;
@@ -427,7 +396,7 @@ main {
   max-width: 37rem;
   color: hsl(var(--ink-soft));
   font-size: 0.96rem;
-  line-height: 1.85;
+  line-height: 1.75;
 }
 .hero-actions {
   display: flex;
@@ -507,6 +476,7 @@ main {
   border: 1px solid hsl(var(--line));
   border-radius: 1.25rem;
   background: hsl(var(--canvas));
+  color: hsl(var(--ink));
 }
 .package-card-header {
   display: flex;
@@ -606,8 +576,7 @@ main {
   font-size: 0.66rem;
   line-height: 1.7;
 }
-.shared-policy span,
-.private-heading {
+.shared-policy span {
   color: hsl(var(--ink-muted));
   font-size: 0.63rem;
   font-weight: 500;
@@ -620,9 +589,7 @@ main {
   font-weight: 500;
   line-height: 1.65;
 }
-.private-heading {
-  margin: 1.5rem 0 0.5rem;
-}
+
 .boundary-list {
   display: grid;
   margin: 0;
@@ -645,6 +612,22 @@ main {
   color: hsl(var(--ink-soft));
   font-size: 0.72rem;
   line-height: 1.7;
+}
+.consumer-boundaries {
+  padding-block: 1.75rem;
+  border-block: 1px solid hsl(var(--line) / 0.65);
+}
+.consumer-boundaries .boundary-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2rem;
+  margin: 1.25rem 0 0;
+}
+.consumer-boundaries .boundary-list > div {
+  grid-template-columns: 1fr;
+  gap: 0.65rem;
+  padding: 0;
+  border: 0;
 }
 .contract-footer {
   display: flex;
@@ -748,10 +731,8 @@ main {
 }
 .readiness-grid > article {
   min-width: 0;
-  padding: clamp(1.5rem, 3vw, 2.25rem);
-  border: 1px solid hsl(var(--line));
-  border-radius: 1.25rem;
-  background: hsl(var(--surface));
+  padding: 1.75rem 0;
+  border-top: 1px solid hsl(var(--line));
 }
 .readiness-grid h3 {
   margin-top: 1.75rem;
@@ -763,6 +744,7 @@ main {
   margin: 1rem 0 0;
   padding-left: 1.1rem;
 }
+.boundary-card,
 .code-section {
   --canvas: 151 23% 12%;
   --surface: 151 20% 16%;
@@ -779,6 +761,9 @@ main {
   --success: 145 42% 72%;
   --warning: 38 67% 73%;
   --danger: 4 66% 76%;
+  color-scheme: dark;
+}
+.code-section {
   padding-inline: clamp(1.5rem, 4vw, 3.5rem);
   border: 0;
   border-radius: var(--site-radius);
@@ -831,8 +816,8 @@ main {
 .site-footer {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 3rem;
-  padding-block: 2.5rem 2rem;
+  gap: 1.75rem;
+  padding-block: 2rem;
   border-top: 1px solid hsl(var(--line));
 }
 .footer-statement {
@@ -841,7 +826,7 @@ main {
   gap: 2rem;
 }
 .footer-brand {
-  font-size: 2.5rem;
+  font-size: 2rem;
   font-weight: 600;
   letter-spacing: -0.07em;
   line-height: 1;
@@ -900,9 +885,9 @@ main {
   display: grid;
   justify-items: start;
   align-content: center;
-  min-height: 35rem;
-  margin-bottom: 5rem;
-  padding: clamp(2rem, 6vw, 5rem);
+  min-height: 30rem;
+  margin-bottom: 3rem;
+  padding-block: clamp(3rem, 6vw, 5rem);
 }
 .not-found h1 {
   max-width: 15ch;
@@ -917,7 +902,7 @@ main {
 .docs-hero {
   align-items: start;
   padding-block: 4rem;
-  margin-bottom: 4rem;
+  margin-bottom: 1rem;
 }
 .docs-hero h1 {
   max-width: 16ch;
@@ -967,8 +952,12 @@ main {
 .docs-layout {
   display: grid;
   grid-template-columns: 12rem minmax(0, 1fr);
-  gap: clamp(2rem, 6vw, 5rem);
-  padding-bottom: 4.5rem;
+  gap: clamp(2rem, 4vw, 3.5rem);
+  padding: clamp(1.5rem, 3vw, 2.5rem);
+  margin-bottom: 4.5rem;
+  border: 1px solid hsl(var(--line) / 0.6);
+  border-radius: var(--site-radius);
+  background: hsl(var(--surface));
 }
 .docs-nav {
   position: sticky;
@@ -1212,7 +1201,7 @@ main {
   }
 }
 
-@media (max-width: 67.999rem) {
+@media (max-width: 59.999rem) {
   .desktop-navigation[data-slot],
   .header-source[data-slot] {
     display: none;
@@ -1224,8 +1213,7 @@ main {
     padding-right: 0.75rem;
   }
   .brand {
-    padding-left: 1.25rem;
-    padding-right: 2rem;
+    padding-inline: 0.5rem;
   }
   .hero,
   .docs-hero {
@@ -1264,6 +1252,9 @@ main {
   }
   .hero-actions > a {
     flex-grow: 0;
+  }
+  .consumer-boundaries .boundary-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .flow {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1315,13 +1306,13 @@ main {
     margin-top: 1rem;
   }
   .site-header-shell {
-    min-height: 4.25rem;
+    min-height: 4rem;
     gap: 0.5rem;
-    padding-right: 0.35rem;
+    padding: 0.4rem;
   }
   .brand {
     gap: 0.45rem;
-    padding: 0.9rem 1rem;
+    padding: 0.25rem 0.4rem;
   }
   .brand > svg {
     width: 1.85rem;
@@ -1329,11 +1320,6 @@ main {
   }
   .brand-name {
     font-size: 1.6rem;
-  }
-  .brand::after {
-    width: 1rem;
-    height: 1rem;
-    right: -0.9rem;
   }
   .header-actions {
     gap: 0.4rem;
@@ -1353,12 +1339,12 @@ main {
   }
   .hero,
   .docs-hero {
-    padding: 2.5rem 1.25rem;
-    border-radius: 0 1.25rem 1.25rem 1.25rem;
+    padding-block: 2.75rem;
+    gap: 2.75rem;
   }
   .hero-copy h1 {
-    max-width: 14ch;
-    font-size: clamp(2.4rem, 10.5vw, 3.7rem);
+    max-width: 17ch;
+    font-size: clamp(2.4rem, 10vw, 3.7rem);
   }
   .hero-meta {
     gap: 0.5rem 0.75rem;
@@ -1384,6 +1370,9 @@ main {
     flex-wrap: wrap;
     gap: 0.5rem;
   }
+  .consumer-boundaries .boundary-list {
+    gap: 1.5rem 1rem;
+  }
   .feature-grid,
   .readiness-grid,
   .package-guide-grid {
@@ -1405,6 +1394,10 @@ main {
   .docs-hero h1 {
     font-size: clamp(2.4rem, 9vw, 3.35rem);
   }
+  .docs-layout {
+    padding: 1.25rem;
+    border-radius: 1rem;
+  }
   .docs-nav a {
     padding-left: 0.25rem;
   }
@@ -1421,8 +1414,8 @@ main {
     column-gap: 1.25rem;
   }
   .not-found {
-    min-height: 30rem;
-    padding: 2rem 1.25rem;
+    min-height: 26rem;
+    padding-block: 3rem;
   }
 }
 
