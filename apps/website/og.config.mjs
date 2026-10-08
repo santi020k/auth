@@ -1,15 +1,21 @@
 import { definePresetConfig } from "@santi020k/og/presets";
 
-import { authSite, homePage } from "./src/lib/seo.ts";
+import { authSite, homePage, multiUserPage, packagesPage } from "./src/lib/seo.ts";
 
 export default definePresetConfig({
   cache: {
     sources: ["src/assets/logo-mark.svg", "src/lib/seo.ts"],
   },
   cards: [
+    authSite.card(packagesPage, {
+      data: ({ title, description }) => ({ badge: "Package guide", description, title, variant: "docs" }),
+    }),
+    authSite.card(multiUserPage, {
+      data: ({ title, description }) => ({ badge: "Multi-user policy", description, title, variant: "docs" }),
+    }),
     authSite.card(homePage, {
       data: ({ title }) => ({
-        badge: "Private preview",
+        badge: "Experimental 0.x",
         description: "Single-owner or multi-user email codes and passkeys for Cloudflare Workers and D1.",
         eyebrow: "Cloudflare Workers · D1 · Passkeys",
         title,
@@ -84,6 +90,7 @@ export default definePresetConfig({
     variant: "product",
   },
   routeManifest: {
+    cacheBust: true,
     publicPath: "/og",
   },
 });

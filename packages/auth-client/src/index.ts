@@ -9,8 +9,16 @@ export interface AuthClientOptions {
 
 export interface AuthClientFailure {
   code: string;
+  /** Developer-only details. Do not render this object as product copy. */
+  diagnostic: AuthClientErrorDiagnostic | null;
   message: string;
   status: number | null;
+}
+
+export interface AuthClientErrorDiagnostic {
+  code: string | null;
+  message: string;
+  name: string | null;
 }
 
 export type AuthClientResult<T> =
@@ -136,6 +144,8 @@ function normalizedErrorCode(value: string): string {
 }
 
 const DEFAULT_FAILURE_MESSAGE = "Authentication request failed";
+const DEFAULT_CLIENT_FAILURE_MESSAGE =
+  "We couldn't complete the authentication request. Check your connection and try again.";
 
 function nestedError(value: unknown): unknown {
   if (!isRecord(value)) return value;
@@ -148,23 +158,144 @@ function recordErrorCode(value: Record<string, unknown>): string {
   return "auth_request_failed";
 }
 
+function errorString(value: unknown, key: "code" | "message" | "name"): string | null {
+  if (!isRecord(value)) return null;
+  const text = value[key];
+  return typeof text === "string" && text.trim() ? text : null;
+}
+
+function errorCause(value: unknown): unknown {
+  return isRecord(value) ? value.cause : undefined;
+}
+
+function diagnosticFor(source: unknown): AuthClientErrorDiagnostic | null {
+  const cause = errorCause(source);
+  const message = errorString(cause, "message") ?? errorString(source, "message");
+  const code = errorString(source, "code") ?? errorString(cause, "code");
+  const name = errorString(cause, "name") ?? errorString(source, "name");
+  return message || code || name ? { code, message: message ?? DEFAULT_FAILURE_MESSAGE, name } : null;
+}
+
+function matchesDiagnostic(
+  diagnostic: AuthClientErrorDiagnostic | null,
+  names: readonly string[],
+  codes: readonly string[],
+): boolean {
+  return names.includes(diagnostic?.name ?? "") || codes.includes(diagnostic?.code ?? "");
+}
+
+function unknownBrowserFailure(
+  source: unknown,
+  diagnostic: AuthClientErrorDiagnostic | null,
+): AuthClientFailure | null {
+  // The passkey plugin flattens some browser failures and drops their name and cause.
+  // Without that evidence, offer recovery guidance without claiming the user cancelled.
+  if (
+    matchesDiagnostic(
+      diagnostic,
+      [],
+      ["ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY", "ERROR_AUTO_REGISTER_USER_VERIFICATION_FAILURE", "UNKNOWN_ERROR"],
+    )
+  ) {
+    const isPasskeyFailure = diagnostic?.code !== "UNKNOWN_ERROR";
+    return {
+      code: isPasskeyFailure ? "passkey_request_failed" : "auth_request_failed",
+      diagnostic,
+      message: isPasskeyFailure
+        ? "We couldn't complete the passkey request. Try again or use another sign-in method."
+        : "We couldn't complete the authentication request. Try again or use another sign-in method.",
+      status: null,
+    };
+  }
+  if (source instanceof Error) {
+    return {
+      code: "auth_request_failed",
+      diagnostic,
+      message: DEFAULT_CLIENT_FAILURE_MESSAGE,
+      status: null,
+    };
+  }
+  return null;
+}
+
+function browserFailure(source: unknown, diagnostic: AuthClientErrorDiagnostic | null): AuthClientFailure | null {
+  if (matchesDiagnostic(diagnostic, ["AbortError"], ["ERROR_CEREMONY_ABORTED"])) {
+    return {
+      code: "request_cancelled",
+      diagnostic,
+      message: "The authentication request was cancelled. Please try again.",
+      status: null,
+    };
+  }
+  if (matchesDiagnostic(diagnostic, ["NotAllowedError"], [])) {
+    return {
+      code: "passkey_cancelled_or_timed_out",
+      diagnostic,
+      message:
+        "The passkey prompt was cancelled or timed out. Try again and approve the prompt, or use another sign-in method.",
+      status: null,
+    };
+  }
+  if (matchesDiagnostic(diagnostic, ["SecurityError"], ["ERROR_INVALID_DOMAIN", "ERROR_INVALID_RP_ID"])) {
+    return {
+      code: "passkey_site_mismatch",
+      diagnostic,
+      message:
+        "Passkeys aren't available for this site's current address. Use another sign-in method and contact support.",
+      status: null,
+    };
+  }
+  if (
+    matchesDiagnostic(
+      diagnostic,
+      ["ConstraintError", "NotSupportedError"],
+      [
+        "ERROR_AUTHENTICATOR_MISSING_DISCOVERABLE_CREDENTIAL_SUPPORT",
+        "ERROR_AUTHENTICATOR_MISSING_USER_VERIFICATION_SUPPORT",
+        "ERROR_AUTHENTICATOR_NO_SUPPORTED_PUBKEYCREDPARAMS_ALG",
+      ],
+    )
+  ) {
+    return {
+      code: "passkey_not_supported",
+      diagnostic,
+      message:
+        "This device can't use the passkey settings required by this site. Try another device or sign-in method.",
+      status: null,
+    };
+  }
+  if (matchesDiagnostic(diagnostic, ["UnknownError"], ["ERROR_AUTHENTICATOR_GENERAL_ERROR"])) {
+    return {
+      code: "passkey_authenticator_failed",
+      diagnostic,
+      message: "Your device couldn't complete the passkey request. Try again or use another sign-in method.",
+      status: null,
+    };
+  }
+  if (matchesDiagnostic(diagnostic, [], ["ERROR_INVALID_USER_ID_LENGTH", "ERROR_MALFORMED_PUBKEYCREDPARAMS"])) {
+    return {
+      code: "passkey_configuration_error",
+      diagnostic,
+      message: "Passkeys aren't available right now. Use another sign-in method and contact support.",
+      status: null,
+    };
+  }
+  return unknownBrowserFailure(source, diagnostic);
+}
+
 /** Converts thrown values and Better Fetch error payloads into one UI-safe error contract. */
 export function normalizeAuthClientError(value: unknown): AuthClientFailure {
   const source = nestedError(value);
+  const diagnostic = diagnosticFor(source);
+  const clientFailure = browserFailure(source, diagnostic);
+  if (clientFailure) return clientFailure;
   if (isRecord(source)) {
     const status = typeof source.status === "number" && Number.isFinite(source.status) ? source.status : null;
     const message =
       typeof source.message === "string" && source.message.trim() ? source.message : DEFAULT_FAILURE_MESSAGE;
-    return { code: normalizedErrorCode(recordErrorCode(source)), message, status };
+    return { code: normalizedErrorCode(recordErrorCode(source)), diagnostic, message, status };
   }
-  if (source instanceof Error) {
-    return {
-      code: source.name === "AbortError" ? "request_cancelled" : "auth_request_failed",
-      message: source.message || DEFAULT_FAILURE_MESSAGE,
-      status: null,
-    };
-  }
-  return { code: "auth_request_failed", message: DEFAULT_FAILURE_MESSAGE, status: null };
+  return { code: "auth_request_failed", diagnostic: null, message: DEFAULT_FAILURE_MESSAGE, status: null };
 }
 
 type LocatedError = { found: false } | { found: true; value: unknown };
@@ -287,6 +418,7 @@ async function runPasskeySignIn(
     data: null,
     error: {
       code: "auth_session_not_created",
+      diagnostic: null,
       message: "Passkey verification did not create a session",
       status: 401,
     },
@@ -455,6 +587,7 @@ export function createSantiAuthHelpers(options: AuthClientOptions): SantiAuthHel
           data: null,
           error: {
             code: "auth_session_not_loaded",
+            diagnostic: null,
             message: "Load the session inventory before revoking a session",
             status: null,
           },

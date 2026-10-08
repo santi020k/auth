@@ -6,12 +6,20 @@ import { notFoundPage } from "../lib/seo";
 ---
 
 <BaseLayout page={notFoundPage}>
-  <section class="not-found" aria-labelledby="not-found-title">
-    <p>404</p>
+  <section class="not-found signature-frame" aria-labelledby="not-found-title">
+    <p>404 / A missing route</p>
     <h1 id="not-found-title">That route is outside the boundary.</h1>
-    <p>The documentation page you requested does not exist.</p>
-    <ButtonLink href="/" showArrow>
-      Return to auth
-    </ButtonLink>
+    <p>
+      The documentation page you requested does not exist. Return to the overview or find your next step in the package
+      guide.
+    </p>
+    <div class="hero-actions">
+      <ButtonLink href="/" variant="unstyled" class="action-primary" showArrow>
+        Return to auth
+      </ButtonLink>
+      <ButtonLink href="/packages" variant="unstyled" class="action-secondary" showArrow>
+        Browse the packages
+      </ButtonLink>
+    </div>
   </section>
 </BaseLayout>

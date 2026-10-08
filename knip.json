@@ -33,5 +33,5 @@
     }
   },
   "ignoreBinaries": ["quality"],
-  "ignoreDependencies": ["@santi020k/astro-doctor", "@santi020k/eslint-plugin-astro-doctor"]
+  "ignoreDependencies": ["@santi020k/eslint-plugin-astro-doctor"]
 }

@@ -10,6 +10,8 @@ export default defineConfig({
   ],
   reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
   testDir: "tests",
+  // Keep browser accessibility scans within local and CI resource limits.
+  workers: 2,
   use: {
     baseURL: "http://127.0.0.1:4393",
     screenshot: "only-on-failure",
