@@ -53,7 +53,7 @@ export const multiUserPage = authSite.page({
   image: {
     alt: "santi020k auth — reusable authentication policy with isolated identity state",
     height: 630,
-    output: "home.webp",
+    output: "multi-user.webp",
     width: 1200,
   },
   pathname: "/multi-user",

@@ -1,12 +1,15 @@
 import { definePresetConfig } from "@santi020k/og/presets";
 
-import { authSite, homePage } from "./src/lib/seo.ts";
+import { authSite, homePage, multiUserPage } from "./src/lib/seo.ts";
 
 export default definePresetConfig({
   cache: {
     sources: ["src/assets/logo-mark.svg", "src/lib/seo.ts"],
   },
   cards: [
+    authSite.card(multiUserPage, {
+      data: ({ title, description }) => ({ badge: "Multi-user policy", description, title, variant: "docs" }),
+    }),
     authSite.card(homePage, {
       data: ({ title }) => ({
         badge: "Private preview",
@@ -84,6 +87,7 @@ export default definePresetConfig({
     variant: "product",
   },
   routeManifest: {
+    cacheBust: true,
     publicPath: "/og",
   },
 });

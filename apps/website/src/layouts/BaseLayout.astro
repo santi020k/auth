@@ -7,6 +7,7 @@ import MetadataHead from "@santi020k/og/astro/head";
 import type { PageMetadata } from "@santi020k/og/metadata";
 import { type JsonLdDocument, serializeJsonLd } from "@santi020k/og/schema";
 
+import routeManifest from "../../public/og/manifest.json";
 import LogoMark from "../assets/logo-mark.svg";
 import { authSite } from "../lib/seo";
 
@@ -16,6 +17,13 @@ interface Props {
 }
 
 const { page, structuredData } = Astro.props;
+const generatedImage = Object.values(routeManifest.routes)
+  .find((route) => route.pathname.replace(/\/$/u, "") === page.pathname.replace(/\/$/u, ""))
+  ?.images.find((image) => image.primary);
+const metadataPage =
+  generatedImage?.url && page.image
+    ? { ...page, image: { ...page.image, url: new URL(generatedImage.url, authSite.options.siteUrl).href } }
+    : page;
 ---
 
 <!doctype html>
@@ -23,7 +31,7 @@ const { page, structuredData } = Astro.props;
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <MetadataHead page={page} site={authSite.options} noindexPolicy="minimal" />
+    <MetadataHead page={metadataPage} site={authSite.options} noindexPolicy="minimal" />
     <meta name="application-name" content="santi020k auth" />
     <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="#173e30" />

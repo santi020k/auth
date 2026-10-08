@@ -43,17 +43,42 @@ void describe("auth browser client", () => {
   void it("normalizes Better Fetch, thrown, and unknown errors", () => {
     assert.deepEqual(normalizeAuthClientError({ code: "INVALID OTP", message: "The code is invalid", status: 401 }), {
       code: "invalid_otp",
+      diagnostic: { code: "INVALID OTP", message: "The code is invalid", name: null },
       message: "The code is invalid",
       status: 401,
     });
     assert.deepEqual(normalizeAuthClientError(new Error("offline")), {
       code: "auth_request_failed",
-      message: "offline",
+      diagnostic: { code: null, message: "offline", name: "Error" },
+      message: "We couldn't complete the authentication request. Check your connection and try again.",
       status: null,
     });
     assert.deepEqual(normalizeAuthClientError(null), {
       code: "auth_request_failed",
+      diagnostic: null,
       message: "Authentication request failed",
+      status: null,
+    });
+  });
+
+  void it("separates passkey guidance from WebAuthn diagnostics", () => {
+    const cause = new DOMException(
+      "The operation either timed out or was not allowed. See the WebAuthn privacy considerations.",
+      "NotAllowedError",
+    );
+    const error = new Error(cause.message, { cause });
+    error.name = "NotAllowedError";
+    Object.assign(error, { code: "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY" });
+
+    assert.deepEqual(normalizeAuthClientError(error), {
+      code: "passkey_cancelled_or_timed_out",
+      diagnostic: {
+        code: "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY",
+        message: "The operation either timed out or was not allowed. See the WebAuthn privacy considerations.",
+        name: "NotAllowedError",
+      },
+      message:
+        "The passkey prompt was cancelled or timed out. Try again and approve the prompt, or use another sign-in method.",
       status: null,
     });
   });
