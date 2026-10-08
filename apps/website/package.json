@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "audit:seo": "santi-og audit --site dist --site-url https://auth.santi020k.com --standards",
-    "build": "pnpm run generate:og && astro build",
+    "build": "pnpm run generate:icons && pnpm run generate:og && astro build",
     "check:og": "santi-og check --config og.config.mjs",
     "clean": "rm -rf .astro .og-cache.json dist playwright-report public/og test-results",
     "deploy": "pnpm run build && wrangler deploy",
@@ -16,7 +16,8 @@
     "preview:test": "node scripts/serve-static.mjs",
     "test": "astro check && node --test scripts/*.test.mjs",
     "test:e2e": "pnpm run build && playwright test",
-    "typecheck": "astro check"
+    "typecheck": "astro check",
+    "generate:icons": "node scripts/generate-icons.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "catalog:",

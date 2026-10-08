@@ -4,7 +4,7 @@ import { authSite, homePage, multiUserPage, packagesPage } from "./src/lib/seo.t
 
 export default definePresetConfig({
   cache: {
-    sources: ["src/assets/logo-mark.svg", "src/lib/seo.ts"],
+    sources: ["public/favicon.svg", "src/lib/seo.ts"],
   },
   cards: [
     authSite.card(packagesPage, {
@@ -28,7 +28,7 @@ export default definePresetConfig({
   preset: {
     brand: {
       domain: "auth.santi020k.com",
-      logo: "src/assets/logo-mark.svg",
+      logo: "public/favicon.svg",
       name: "santi020k auth",
     },
     decoration: (_data, _context, { accent, theme }) => `
