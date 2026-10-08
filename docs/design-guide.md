@@ -11,7 +11,7 @@ progress, navigation, and footer. `SiteHeader.astro` owns the responsive navigat
 
 - Align the header, opening surface, sections, and footer to a 72rem grid with responsive gutters.
 - The header is a compact opaque dock from the first render. Scrolling adds a subtle shadow without changing its shape.
-- Keep the Auth lock mark and name. Use copper for small emphasis and forest for identity and interaction.
+- Keep the Auth monogram and name. Its cream ring and upright form a lowercase letter around a protected copper core. Use copper for small emphasis and forest for identity and interaction.
 - Desktop navigation marks the current route with `aria-current="page"` and a forest-tinted active surface. Desktop navigation starts at 60rem; the sheet closes when entering that breakpoint.
 - Mobile navigation uses Lumen `Sheet`, `NavigationMenu`, `Button`, and public trigger/close attributes. Native dialog
   behavior owns the focus boundary, Escape, backdrop dismissal, and focus return. The sheet scrolls on short screens.
@@ -60,3 +60,12 @@ navigation, reduced motion, and automated accessibility checks. Keep screenshots
 
 `pnpm check` remains the repository completion gate. A docs build and browser checks establish documentation behavior;
 they do not establish deployment, package publication, or consumer authentication readiness.
+
+## Icon source
+
+`apps/website/public/favicon.svg` is the single source for the Auth monogram. The navbar, mobile sheet, browser icon,
+web manifest, README badge, and Open Graph brand logo all reuse it. Keep the mark as vector geometry with a fixed
+forest tile, cream letter, and copper dot so it stays recognizable in both themes and at favicon sizes. Do not add
+a separate copy under source assets. The website build runs `generate:icons` to derive the monochrome Safari
+pinned-tab mask, then regenerates social cards. The foreground geometry fits the central 80% circle required
+by the manifest’s maskable icon.

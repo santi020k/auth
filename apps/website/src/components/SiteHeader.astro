@@ -1,7 +1,7 @@
 ---
-import { Button, ButtonLink, Icon, NavigationMenu, Sheet, ThemeToggle } from "@santi020k/lumen-astro";
+import { Image } from "astro:assets";
 
-import LogoMark from "../assets/logo-mark.svg";
+import { Button, ButtonLink, Icon, NavigationMenu, Sheet, ThemeToggle } from "@santi020k/lumen-astro";
 
 const navigation = [
   { href: "/", label: "Overview" },
@@ -16,7 +16,7 @@ const isCurrent = (href: string) => !href.includes("#") && href === pathname;
 <header class="site-header">
   <div class="site-header-shell">
     <a class="brand" href="/" aria-label="santi020k auth home">
-      <LogoMark width="36" height="36" aria-hidden="true" />
+      <Image src="/favicon.svg" width={36} height={36} alt="" aria-hidden="true" loading="eager" />
       <span class="brand-name">
         auth<span class="brand-period">.</span>
       </span>
@@ -61,7 +61,7 @@ const isCurrent = (href: string) => !href.includes("#") && href === pathname;
 <Sheet id="mobile-navigation" class="mobile-navigation" aria-labelledby="mobile-navigation-title">
   <div class="mobile-navigation-top">
     <a class="mobile-brand" href="/" aria-label="santi020k auth home" data-ui-sheet-close>
-      <LogoMark width="32" height="32" aria-hidden="true" />
+      <Image src="/favicon.svg" width={32} height={32} alt="" aria-hidden="true" loading="eager" />
       <span>
         auth<span class="brand-period">.</span>
       </span>
