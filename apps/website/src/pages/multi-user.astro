@@ -1,8 +1,17 @@
 ---
-import { Badge, ButtonLink, Card, CodeTabs } from "@santi020k/lumen-astro";
+import { Anchor, Badge, ButtonLink, Card, CodeTabs } from "@santi020k/lumen-astro";
 
 import BaseLayout from "../layouts/BaseLayout.astro";
+import { packageVersion } from "../lib/package-version";
 import { multiUserPage, multiUserStructuredData } from "../lib/seo";
+
+const sections = [
+  { href: "#model", index: "01", label: "Access model" },
+  { href: "#configure", index: "02", label: "Configuration" },
+  { href: "#authorize", index: "03", label: "Roles and permissions" },
+  { href: "#revocation", index: "04", label: "Revocation" },
+  { href: "#migration", index: "05", label: "Migration checklist" },
+];
 
 const setupExamples = [
   {
@@ -84,10 +93,11 @@ if (member?.role !== "administrator") {
 ---
 
 <BaseLayout page={multiUserPage} structuredData={multiUserStructuredData}>
-  <section class="docs-hero" aria-labelledby="multi-user-title">
+  <section class="docs-hero signature-frame" aria-labelledby="multi-user-title">
     <div>
       <div class="hero-meta" aria-label="Feature status">
         <Badge variant="success">Multi-user</Badge>
+        <span>v{packageVersion}</span>
         <span>Available since v0.3.0</span>
       </div>
       <h1 id="multi-user-title">More accounts, without a shared account system.</h1>
@@ -96,10 +106,10 @@ if (member?.role !== "administrator") {
         the product remains the source of truth for membership, roles, and permissions.
       </p>
       <div class="hero-actions">
-        <ButtonLink href="#configure" showArrow>
+        <ButtonLink href="#configure" variant="unstyled" class="action-primary" showArrow>
           Configure access
         </ButtonLink>
-        <ButtonLink href="/#security" variant="secondary" showArrow>
+        <ButtonLink href="/#security" variant="unstyled" class="action-secondary" showArrow>
           Review security
         </ButtonLink>
       </div>
@@ -126,21 +136,17 @@ if (member?.role !== "administrator") {
   </section>
 
   <div class="docs-layout">
-    <nav class="docs-nav" aria-label="On this page">
+    <aside class="docs-nav">
       <p>On this page</p>
-      <a href="#model">Access model</a>
-      <a href="#configure">Configuration</a>
-      <a href="#authorize">Roles and permissions</a>
-      <a href="#revocation">Revocation</a>
-      <a href="#migration">Migration checklist</a>
-    </nav>
+      <Anchor activationOffset={128} items={sections} />
+    </aside>
 
     <div class="docs-content">
       <section id="model" aria-labelledby="model-title">
-        <p class="docs-kicker">Access model</p>
+        <p class="docs-kicker">01 / Access model</p>
         <h2 id="model-title">Authentication is shared code. Membership is application data.</h2>
         <p>
-          Use <code>createOwnerAuth</code> when exactly one configured identity may sign in. Use
+          Use <code>createOwnerAuth</code> when exactly one configured identity may sign in. Use{" "}
           <code>createMultiUserAuth</code> when the application has an approved member set. Both modes retain the same
           email-code, passkey, origin, cookie, rate-limit, and D1 isolation controls.
         </p>
@@ -184,7 +190,7 @@ if (member?.role !== "administrator") {
       </section>
 
       <section id="configure" aria-labelledby="configure-title">
-        <p class="docs-kicker">Configuration</p>
+        <p class="docs-kicker">02 / Configuration</p>
         <h2 id="configure-title">Resolve access from the consumer’s source of truth.</h2>
         <p>
           <code>authorizeEmail</code> receives a trimmed, lowercase email address. It can query an app-owned membership
@@ -207,21 +213,22 @@ if (member?.role !== "administrator") {
       </section>
 
       <section id="authorize" aria-labelledby="authorize-title">
-        <p class="docs-kicker">Roles and permissions</p>
+        <p class="docs-kicker">03 / Roles and permissions</p>
         <h2 id="authorize-title">Load permissions after resolving the identity.</h2>
         <p>
-          The package returns only a stable user ID and normalized email. Keep administrator, operator, viewer, and
-          domain-specific permissions in the consumer, then enforce them at each protected boundary.
+          The package returns a stable user ID, normalized email, and session lifecycle fields. Keep administrator,
+          operator, viewer, and domain-specific permissions in the consumer, then enforce them at each protected
+          boundary.
         </p>
         <CodeTabs ariaLabel="Consumer authorization example" items={authorizationExample} theme="lumen" />
       </section>
 
       <section id="revocation" aria-labelledby="revocation-title">
-        <p class="docs-kicker">Revocation</p>
+        <p class="docs-kicker">04 / Revocation</p>
         <h2 id="revocation-title">A disabled member stops resolving as authenticated.</h2>
         <p>
           The access callback runs when a code is requested, when identity data is created or updated, before code
-          delivery, and whenever the consumer resolves a session. If the callback later returns <code>false</code>,
+          delivery, and whenever the consumer resolves a session. If the callback later returns <code>false</code>,{" "}
           <code>resolveSession</code> returns <code>null</code> even if an unexpired session record still exists.
         </p>
         <p>
@@ -231,7 +238,7 @@ if (member?.role !== "administrator") {
       </section>
 
       <section id="migration" aria-labelledby="migration-title">
-        <p class="docs-kicker">Migration checklist</p>
+        <p class="docs-kicker">05 / Migration checklist</p>
         <h2 id="migration-title">Expand access without weakening isolation.</h2>
         <ol class="checklist">
           <li>Create an additive, application-owned membership table or verified allowlist.</li>
@@ -240,6 +247,9 @@ if (member?.role !== "administrator") {
           <li>Test disabled and removed members against both email-code and existing-session paths.</li>
           <li>Enforce product roles separately and document the application’s recovery process.</li>
         </ol>
+        <ButtonLink href="/packages#rollout" variant="unstyled" class="action-secondary" showArrow>
+          Continue to the rollout guide
+        </ButtonLink>
       </section>
     </div>
   </div>

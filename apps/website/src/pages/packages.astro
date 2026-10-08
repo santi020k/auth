@@ -1,24 +1,33 @@
 ---
-import { Badge, ButtonLink, Card, CodeTabs } from "@santi020k/lumen-astro";
+import { Anchor, Badge, ButtonLink, Card, CodeTabs } from "@santi020k/lumen-astro";
 
 import BaseLayout from "../layouts/BaseLayout.astro";
+import { packageVersion } from "../lib/package-version";
 import { packagesPage, packagesStructuredData } from "../lib/seo";
+
+const sections = [
+  { href: "#choose", index: "01", label: "Package map" },
+  { href: "#install", index: "02", label: "Install" },
+  { href: "#machine", index: "03", label: "Machine credentials" },
+  { href: "#maintenance", index: "04", label: "Maintenance" },
+  { href: "#rollout", index: "05", label: "Consumer rollout" },
+];
 
 const installExamples = [
   {
-    code: "pnpm add @santi020k/auth-cloudflare@0.4.0 @santi020k/auth-hono@0.4.0 @santi020k/auth-client@0.4.0",
+    code: `pnpm add @santi020k/auth-cloudflare@${packageVersion} @santi020k/auth-hono@${packageVersion} @santi020k/auth-client@${packageVersion}`,
     label: "Browser auth",
     language: "shell",
     value: "browser",
   },
   {
-    code: "pnpm add @santi020k/auth-machine@0.4.0",
+    code: `pnpm add @santi020k/auth-machine@${packageVersion}`,
     label: "Machine auth",
     language: "shell",
     value: "machine",
   },
   {
-    code: "pnpm add @santi020k/auth-recovery@0.4.0 @santi020k/auth-email-resend@0.4.0",
+    code: `pnpm add @santi020k/auth-recovery@${packageVersion} @santi020k/auth-email-resend@${packageVersion}`,
     label: "Recovery + email",
     language: "shell",
     value: "operations",
@@ -27,9 +36,13 @@ const installExamples = [
 
 const machineExample = [
   {
-    code: `const created = await createMachineCredential({
+    code: `const expiresAt = new Date(
+  Date.now() + 30 * 24 * 60 * 60 * 1000,
+).toISOString();
+
+const created = await createMachineCredential({
   credentialId: "nightly-sync",
-  expiresAt: "2026-12-31T23:59:59Z",
+  expiresAt,
   name: "Nightly sync",
   scopes: ["contacts:read", "reports:write"],
   subject: "job:nightly-sync",
@@ -42,9 +55,27 @@ const principal = await resolveMachineBearer(request, records, {
 
 if (!principal) return new Response("Unauthorized", { status: 401 });
 assertMachineScopes(principal, ["reports:write"]);`,
-    label: "Lifecycle",
+    label: "Issue and verify",
     language: "typescript",
     value: "lifecycle",
+  },
+  {
+    code: `const principal = await resolveMachineBearer(
+  request,
+  async (credentialId) =>
+    credentialStore.findByCredentialId(credentialId),
+  { onSecurityEvent: (event) => audit(event) },
+);
+
+// Invalid identifiers and stored records fail closed.
+if (!principal) {
+  return new Response("Unauthorized", { status: 401 });
+}
+
+assertMachineScopes(principal, ["reports:write"]);`,
+    label: "Async lookup",
+    language: "typescript",
+    value: "lookup",
   },
 ] as const;
 
@@ -75,10 +106,10 @@ const packages = [
 ---
 
 <BaseLayout page={packagesPage} structuredData={packagesStructuredData}>
-  <section class="docs-hero" aria-labelledby="packages-title">
+  <section class="docs-hero signature-frame" aria-labelledby="packages-title">
     <div>
       <div class="hero-meta" aria-label="Release status">
-        <Badge variant="success">v0.4.0</Badge>
+        <Badge variant="outline">v{packageVersion}</Badge>
         <span>Eight focused packages</span>
       </div>
       <h1 id="packages-title">Install only the authentication boundary you own.</h1>
@@ -87,10 +118,10 @@ const packages = [
         keeping every consumer’s identities and secrets independent.
       </p>
       <div class="hero-actions">
-        <ButtonLink href="#choose" showArrow>
+        <ButtonLink href="#choose" variant="unstyled" class="action-primary" showArrow>
           Choose packages
         </ButtonLink>
-        <ButtonLink href="#machine" variant="secondary" showArrow>
+        <ButtonLink href="#machine" variant="unstyled" class="action-secondary" showArrow>
           Secure automation
         </ButtonLink>
       </div>
@@ -101,7 +132,7 @@ const packages = [
         <dl class="docs-definition-list">
           <div>
             <dt>Versioned together</dt>
-            <dd>One fixed v0.4.0 release group</dd>
+            <dd>One fixed v{packageVersion} release group</dd>
           </div>
           <div>
             <dt>State stays local</dt>
@@ -117,49 +148,69 @@ const packages = [
   </section>
 
   <div class="docs-layout">
-    <nav class="docs-nav" aria-label="On this page">
+    <aside class="docs-nav">
       <p>On this page</p>
-      <a href="#choose">Package map</a>
-      <a href="#install">Install</a>
-      <a href="#machine">Machine credentials</a>
-      <a href="#maintenance">Maintenance</a>
-      <a href="#rollout">Consumer rollout</a>
-    </nav>
+      <Anchor activationOffset={128} items={sections} />
+    </aside>
 
     <div class="docs-content">
       <section id="choose" aria-labelledby="choose-title">
-        <p class="docs-kicker">Package map</p>
+        <p class="docs-kicker">01 / Package map</p>
         <h2 id="choose-title">Responsibility is the package boundary.</h2>
         <div class="package-guide-grid">
-          {packages.map(([name, responsibility, description]) => (
-            <Card as="article" class="package-guide-card">
-              <Badge variant="outline">{responsibility}</Badge>
+          {packages.map(([name, responsibility, description], index) => (
+            <article class="package-guide-card">
+              <div class="package-guide-meta">
+                <span class="feature-index">{String(index + 1).padStart(2, "0")}</span>
+                <span>{responsibility}</span>
+              </div>
               <h3>@santi020k/{name}</h3>
               <p>{description}</p>
-            </Card>
+              <ButtonLink
+                href={`https://github.com/santi020k/auth/blob/main/packages/${name}/README.md`}
+                newTab
+                variant="unstyled"
+                class="action-secondary"
+                ariaLabel={`Read the ${name} reference`}
+                showArrow
+              >
+                Package reference
+              </ButtonLink>
+            </article>
           ))}
         </div>
       </section>
 
       <section id="install" aria-labelledby="install-title">
-        <p class="docs-kicker">Install</p>
+        <p class="docs-kicker">02 / Install</p>
         <h2 id="install-title">Compose the smallest useful set.</h2>
         <p>Pin the same release version for every Auth package used by one consumer.</p>
-        <CodeTabs ariaLabel="Package installation by responsibility" items={installExamples} theme="lumen" />
+        <CodeTabs
+          ariaLabel="Package installation by responsibility"
+          items={installExamples}
+          theme="lumen"
+          wrap={false}
+        />
       </section>
 
       <section id="machine" aria-labelledby="machine-title">
-        <p class="docs-kicker">Machine credentials</p>
+        <p class="docs-kicker">03 / Machine credentials</p>
         <h2 id="machine-title">Expire, scope, rotate, and observe every automation client.</h2>
         <p>
           Machine credentials require an expiry and explicit scopes. Persist only the returned digest record, deliver
           the raw token once through a secret manager, and use redacted events for consumer-owned auditing.
         </p>
         <CodeTabs ariaLabel="Machine credential lifecycle" items={machineExample} theme="lumen" />
+        <p>
+          Resolve one credential asynchronously from the consumer’s store, or pass an isolated inventory. Use{" "}
+          <code>revokeMachineCredential</code> for idempotent revocation and <code>rotateMachineCredential</code> with
+          an explicit retirement time. The consumer persists the returned records and delivers each replacement token
+          through its secret manager.
+        </p>
       </section>
 
       <section id="maintenance" aria-labelledby="maintenance-title">
-        <p class="docs-kicker">Operations</p>
+        <p class="docs-kicker">04 / Operations</p>
         <h2 id="maintenance-title">Bound persistent rate-limit storage.</h2>
         <p>
           D1 rate limits survive Worker restarts. Call <code>pruneRateLimits</code> from an app-owned scheduled handler;
@@ -169,13 +220,19 @@ const packages = [
       </section>
 
       <section id="rollout" aria-labelledby="rollout-title">
-        <p class="docs-kicker">Consumer rollout</p>
+        <p class="docs-kicker">05 / Consumer rollout</p>
         <h2 id="rollout-title">Publication and product cutover are separate decisions.</h2>
         <p>
           Public packages can be installed without sharing identity state. Each product still owns its additive
           migration, compatibility window, delivery, browser passkeys, recovery, rollback, and final authorization.
         </p>
-        <ButtonLink href="https://github.com/santi020k/auth/blob/main/docs/consumer-integration.md" newTab showArrow>
+        <ButtonLink
+          href="https://github.com/santi020k/auth/blob/main/docs/consumer-integration.md"
+          newTab
+          variant="unstyled"
+          class="action-primary"
+          showArrow
+        >
           Open the integration checklist
         </ButtonLink>
       </section>
