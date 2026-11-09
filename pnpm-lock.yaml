@@ -231,8 +231,8 @@ catalogs:
       specifier: 1.4.0
       version: 1.4.0
     "@santi020k/lumen-astro":
-      specifier: 4.1.0
-      version: 4.1.0
+      specifier: 5.0.0
+      version: 5.0.0
     "@santi020k/og":
       specifier: 1.2.0
       version: 1.2.0
@@ -290,7 +290,6 @@ overrides:
   http-cache-semantics@<=4.2.0: 4.3.0
   source-map-js@>=1.0.0 <1.2.2: 1.2.2
   sharp@<0.35.5: 0.35.5
-  "@santi020k/lumen": 4.2.0
   fflate@0.7.3: 0.7.5
   vitest: 4.1.11
 
@@ -402,7 +401,7 @@ importers:
         version: 3.7.4
       "@santi020k/lumen-astro":
         specifier: "catalog:"
-        version: 4.1.0(astro@7.3.6(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+        version: 5.0.0(astro@7.3.6(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
     devDependencies:
       "@astrojs/check":
         specifier: "catalog:"
@@ -2627,9 +2626,9 @@ packages:
     resolution:
       { integrity: sha512-G8FdIoF5CypfwmD9rl8BXod5HDn8JqB0CCNBXDTaRZ+yRYhARrrSToX1zg1zy9jX3zLqigsELwhT4gNtkdQAUg== }
 
-  "@lucide/icons@1.55.0":
+  "@lucide/icons@1.82.0":
     resolution:
-      { integrity: sha512-frx5kkp72tWQYPYqdwFFGiGoidKXcRz3kSWk0SEePBk+AW9XCP1FVBtPdGw/5lP/d4qgPDCTKp4nP6/KDL68Yg== }
+      { integrity: sha512-B/8pcHiIZi88G0wYjnHlsl28QRgH/8kJXsZ63dtySuTJAh+iMDVluzjJPstF34Rvu73Eahj1cec6bFlWQdbd1w== }
 
   "@manypkg/find-root@3.1.0":
     resolution:
@@ -3705,33 +3704,21 @@ packages:
     peerDependencies:
       eslint: ^10.0.0
 
-  "@santi020k/lumen-astro@4.1.0":
+  "@santi020k/lumen-astro@5.0.0":
     resolution:
-      { integrity: sha512-UCJhutjl8rmxSofNIJcNfUz4dA40PzVtSd/YPZ8ZhJkzPi8Eap2HEqFU2xxIRLyHwZM3DpksRV7I7Yy5Wkg5LQ== }
+      { integrity: sha512-5dQ6fjxbTxAhgCd/S9lU3BW+4/Q9I5Qxl0HURr5kmVovCkW5UuHzBf6EsHvrhDekfDJ5F4yWcuZe7GRXn0NgAg== }
     engines: { node: ">=22.12.0" }
-    hasBin: true
     peerDependencies:
       astro: ">=5"
 
-  "@santi020k/lumen-core@4.1.0":
+  "@santi020k/lumen-core@5.3.0":
     resolution:
-      { integrity: sha512-2z12kwmwn8IqiNbHs9XKpBLcJo3jdOR6Zst7Y9q5cyeA8JTs9lvn1htgnm9D0KlVzBbAj4WC7fFNbtrp/ygpog== }
+      { integrity: sha512-nuVT1NWLtdbaPnbqdDFTwiuzBEiIjUEAFg47rrryzTfmIN4tHIvZEgtRCUjT2b89Om3oa4b4NpmhFzaaeQoDdA== }
     engines: { node: ">=22.12.0" }
     peerDependencies:
       "@rive-app/canvas": ^2.44.0
     peerDependenciesMeta:
       "@rive-app/canvas":
-        optional: true
-
-  "@santi020k/lumen@4.2.0":
-    resolution:
-      { integrity: sha512-WobT7OFtgI1YiAw6HamWeXOO8FuWC7ixGWKsR25imsrCJAboeJsgjgH/SLuHfCYmT3mTtewcW7Ly9o6bCyGXuQ== }
-    engines: { node: ">=22.12.0" }
-    hasBin: true
-    peerDependencies:
-      react: ">=19"
-    peerDependenciesMeta:
-      react:
         optional: true
 
   "@santi020k/og@1.2.0":
@@ -10684,7 +10671,7 @@ snapshots:
     dependencies:
       "@braidai/lang": 1.1.2
 
-  "@lucide/icons@1.55.0": {}
+  "@lucide/icons@1.82.0": {}
 
   "@manypkg/find-root@3.1.0":
     dependencies:
@@ -11513,28 +11500,18 @@ snapshots:
       - supports-color
       - typescript-eslint
 
-  "@santi020k/lumen-astro@4.1.0(astro@7.3.6(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))":
+  "@santi020k/lumen-astro@5.0.0(astro@7.3.6(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))":
     dependencies:
-      "@santi020k/lumen": 4.2.0
-      "@santi020k/lumen-core": 4.1.0
+      "@santi020k/lumen-core": 5.3.0
       astro: 7.3.6(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1)
       uqr: 0.1.3
     transitivePeerDependencies:
       - "@rive-app/canvas"
-      - react
 
-  "@santi020k/lumen-core@4.1.0":
+  "@santi020k/lumen-core@5.3.0":
     dependencies:
-      "@lucide/icons": 1.55.0
+      "@lucide/icons": 1.82.0
       libphonenumber-js: 1.13.15
-
-  "@santi020k/lumen@4.2.0":
-    dependencies:
-      "@santi020k/lumen-core": 4.1.0
-      semver: 7.8.5
-      typescript: 6.0.3
-    transitivePeerDependencies:
-      - "@rive-app/canvas"
 
   "@santi020k/og@1.2.0(@types/node@26.6.4)":
     dependencies:
@@ -11772,7 +11749,7 @@ snapshots:
 
   "@typescript-eslint/eslint-plugin@8.70.1(@typescript-eslint/parser@8.70.1(eslint@10.12.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3))(eslint@10.12.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3)":
     dependencies:
-      "@eslint-community/regexpp": 4.12.2
+      "@eslint-community/regexpp": 4.12.4
       "@typescript-eslint/parser": 8.70.1(eslint@10.12.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3)
       "@typescript-eslint/scope-manager": 8.70.1
       "@typescript-eslint/type-utils": 8.70.1(eslint@10.12.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3)
@@ -11789,7 +11766,7 @@ snapshots:
 
   "@typescript-eslint/eslint-plugin@8.70.1(@typescript-eslint/parser@8.74.0(eslint@10.12.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3))(eslint@10.12.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3)":
     dependencies:
-      "@eslint-community/regexpp": 4.12.2
+      "@eslint-community/regexpp": 4.12.4
       "@typescript-eslint/parser": 8.74.0(eslint@10.12.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3)
       "@typescript-eslint/scope-manager": 8.70.1
       "@typescript-eslint/type-utils": 8.70.1(eslint@10.12.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3)
