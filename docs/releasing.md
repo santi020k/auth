@@ -90,8 +90,15 @@ Release, or public artifact.
 ## Automated releases
 
 After the trusted publishers exist, merging an exact `release/v<semver>` pull request runs `Release packages`. The
-workflow re-runs the complete repository gate (`pnpm verify`, which includes `check:release`'s metadata, Changesets
-coherence, and pack validation for all eight packages), then runs `node scripts/release/publish.mjs`, which:
+workflow requires the complete repository gate (`pnpm verify`, which includes `check:release`'s metadata, Changesets
+coherence, and pack validation for all eight packages) for the exact commit being released. It asks GitHub whether the
+newest full `CI` run (`push` or `workflow_dispatch`, never an affected pull-request run) for that commit SHA completed
+successfully. Only that positive result lets the release rebuild the packages and rerun `check:release` instead of the
+whole gate; an unfinished, failed, missing, or unreadable CI result, and every bootstrap publication, runs
+`pnpm verify` in the release job. CI and the release start together on a merge, so the first run normally still
+validates itself; recovery reruns of an already validated commit reuse the CI result.
+
+The workflow then runs `node scripts/release/publish.mjs`, which:
 
 1. Re-validates every package's metadata and refuses to continue if any package is still private or the fixed group
    has drifted.
