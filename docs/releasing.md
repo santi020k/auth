@@ -99,10 +99,15 @@ coherence, and pack validation for all eight packages), then runs `node scripts/
    npm registry — **before publishing anything**. If any package hasn't completed its Actions-only bootstrap yet, an
    already-published version's integrity doesn't match the commit being released, or registry state cannot be read
    reliably, the whole run fails before a single package is published.
-3. Publishes each pre-validated tarball through npm OIDC, strictly in dependency order, and verifies the registry
-   version after each publish. npm does not provide an atomic multi-package transaction: a registry or network failure
-   can still interrupt the run after an earlier package publishes. The workflow is deliberately resumable; rerun the
-   same merged commit so matching packages are skipped and the remaining packages continue.
+3. Publishes each pre-validated tarball through npm OIDC, strictly in dependency order, then verifies every published
+   version concurrently. Verification reads each version manifest directly from the registry without credentials and
+   passes only when the version and tarball integrity match the packed artifact. It retries with a short exponential
+   backoff (2 seconds, doubling to a 15-second cap) for up to 15 minutes; an integrity mismatch fails immediately.
+   The direct read avoids the five-minute package-document cache that made `npm view` report the pre-publish state. npm does
+   not provide an atomic multi-package transaction: a registry or network failure can still interrupt the run after
+   an earlier package publishes. Versions published before a failure are still verified. The workflow is
+   deliberately resumable; rerun the same merged commit so matching packages are skipped and the remaining packages
+   continue.
 4. Creates immutable tags: one shared `v<semver>` repository tag, plus one `<package>@<semver>` tag per package.
    Tagging is idempotent (safe to rerun) but refuses to move a tag that already points at a different commit.
 5. Creates the GitHub Release from the merged `main` commit once all tags exist.

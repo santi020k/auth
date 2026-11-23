@@ -46,7 +46,7 @@ export function planTag({ tagExists, remoteCommit, releaseCommit }) {
 }
 
 export function npmView(spec, field) {
-  const result = spawnSync("npm", ["view", spec, field], { encoding: "utf8" });
+  const result = spawnSync("npm", ["view", spec, field, "--prefer-online"], { encoding: "utf8" });
   if (result.error) throw result.error;
   if (result.status !== 0) {
     const diagnostic = `${result.stdout}\n${result.stderr}`;
@@ -57,58 +57,141 @@ export function npmView(spec, field) {
   return value === "" ? null : value;
 }
 
+const registryOrigin = "https://registry.npmjs.org";
+
+// The version manifest endpoint is served uncached, while the package document that `npm view` reads is
+// cached by the CDN and by the npm CLI for five minutes. Planning reads that document just before
+// publishing, so asking `npm view` again reported the pre-publish state until that cache expired.
+export function registryVersionUrl(name, version) {
+  return `${registryOrigin}/${name.replace("/", "%2F")}/${encodeURIComponent(version)}`;
+}
+
+function manifestField(manifest, key) {
+  if (typeof manifest !== "object" || manifest === null) return undefined;
+  return Object.getOwnPropertyDescriptor(manifest, key)?.value;
+}
+
+// Reads one published version without credentials: every package in the fixed group is public, so
+// verification never needs, sends, or logs a token.
+export async function readRegistryVersion({ name, version }, options = {}) {
+  const { fetch: fetchManifest = globalThis.fetch, requestTimeoutMs = 10_000 } = options;
+  const response = await fetchManifest(registryVersionUrl(name, version), {
+    cache: "no-store",
+    headers: { accept: "application/json", "cache-control": "no-cache" },
+    redirect: "error",
+    signal: AbortSignal.timeout(requestTimeoutMs),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new Error(`The npm registry responded with HTTP ${response.status} for ${name}@${version}.`);
+  }
+
+  const manifest = await response.json();
+  const publishedVersion = manifestField(manifest, "version");
+  const integrity = manifestField(manifestField(manifest, "dist"), "integrity");
+  if (typeof publishedVersion !== "string" || typeof integrity !== "string") {
+    throw new Error(`The npm registry returned an incomplete manifest for ${name}@${version}.`);
+  }
+  return { integrity, version: publishedVersion };
+}
+
 function sleepMilliseconds(delayMs) {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delayMs);
+  return new Promise((resolve) => {
+    setTimeout(resolve, delayMs);
+  });
 }
 
-function assertWaitOptions(attempts, delayMs) {
-  if (!Number.isInteger(attempts) || attempts < 1) {
-    throw new Error("npm verification attempts must be a positive integer.");
+function assertVerificationOptions({ initialDelayMs, maxDelayMs, timeoutMs }) {
+  if (!Number.isInteger(initialDelayMs) || initialDelayMs < 1) {
+    throw new Error("npm verification initial delay must be a positive integer.");
   }
-  if (!Number.isInteger(delayMs) || delayMs < 0) {
-    throw new Error("npm verification delay must be a non-negative integer.");
+  if (!Number.isInteger(maxDelayMs) || maxDelayMs < initialDelayMs) {
+    throw new Error("npm verification maximum delay must be an integer no smaller than the initial delay.");
+  }
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 0) {
+    throw new Error("npm verification timeout must be a non-negative integer.");
   }
 }
 
-function readExpectedVersion(readVersion, spec, expectedVersion) {
+async function readPublishedState(readVersion, entry) {
   try {
-    return { error: null, verified: readVersion(spec) === expectedVersion };
+    const published = await readVersion({ name: entry.name, version: entry.version });
+    if (published === null) return { error: null, state: "pending" };
+    const matches = published.version === entry.version && published.integrity === entry.integrity;
+    return { error: null, state: matches ? "verified" : "mismatch" };
   } catch (error) {
-    return { error, verified: false };
+    return { error, state: "pending" };
   }
 }
 
-function finishVersionWait(lastError, spec, attempts) {
-  if (lastError instanceof Error) {
-    throw new Error(`npm verification failed for ${spec} after ${attempts} attempts.`, { cause: lastError });
+async function verifyPublishedVersion(entry, settings) {
+  const { initialDelayMs, maxDelayMs, now, onRetry, readVersion, sleep, timeoutMs } = settings;
+  const deadline = now() + timeoutMs;
+  let delayMs = initialDelayMs;
+
+  for (let attempt = 1; ; attempt += 1) {
+    const { error, state } = await readPublishedState(readVersion, entry);
+    // A different artifact under the released version can never become correct by waiting.
+    if (state !== "pending") return { attempts: attempt, error: null, spec: entry.spec, status: state };
+
+    const remainingMs = deadline - now();
+    if (remainingMs <= 0) return { attempts: attempt, error, spec: entry.spec, status: "timeout" };
+
+    const waitMs = Math.min(delayMs, remainingMs);
+    onRetry({ attempt, delayMs: waitMs, spec: entry.spec });
+    await sleep(waitMs);
+    delayMs = Math.min(delayMs * 2, maxDelayMs);
   }
-  return false;
 }
 
-export function waitForNpmVersion(spec, expectedVersion, options = {}) {
-  const {
-    attempts = 30,
-    delayMs = 30_000,
-    onRetry = () => undefined,
-    readVersion = (currentSpec) => npmView(currentSpec, "version"),
-    sleep = sleepMilliseconds,
-  } = options;
+// Verifies every published version concurrently. Each entry polls with a short exponential backoff
+// inside the same fifteen-minute window the previous serial wait allowed per package, and passes only
+// when the registry serves the exact version and tarball integrity that this run packed.
+export async function verifyPublishedVersions(entries, options = {}) {
+  const settings = {
+    initialDelayMs: 2000,
+    maxDelayMs: 15_000,
+    now: Date.now,
+    onRetry: () => undefined,
+    readVersion: readRegistryVersion,
+    sleep: sleepMilliseconds,
+    timeoutMs: 15 * 60 * 1000,
+    ...options,
+  };
+  assertVerificationOptions(settings);
+  return Promise.all(entries.map((entry) => verifyPublishedVersion(entry, settings)));
+}
 
-  assertWaitOptions(attempts, delayMs);
+function describeVerificationFailure(result) {
+  if (result.status === "mismatch") {
+    return `${result.spec} is on npm with a different integrity than the package built from this commit.`;
+  }
+  const detail = result.error instanceof Error ? ` Last registry error: ${result.error.message}` : "";
+  return `${result.spec} did not verify on npm after ${result.attempts} attempts.${detail}`;
+}
 
-  let lastError = null;
-  for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    const result = readExpectedVersion(readVersion, spec, expectedVersion);
-    lastError = result.error;
-    if (result.verified) return true;
+// Publishes serially in dependency order, then verifies everything that was published in one
+// concurrent pass. Versions published before a failure are still verified, so the registry state is
+// known before the run stops and a rerun can skip them.
+export async function publishThenVerify(plan, { publish, verify }) {
+  const published = [];
+  const issues = [];
 
-    if (attempt < attempts) {
-      onRetry({ attempt, attempts });
-      sleep(delayMs);
+  for (const entry of plan) {
+    if (entry.decision !== "publish") continue;
+    try {
+      publish(entry);
+      published.push(entry);
+    } catch (error) {
+      issues.push(error instanceof Error ? error.message : String(error));
+      break;
     }
   }
 
-  return finishVersionWait(lastError, spec, attempts);
+  const results = await verify(published);
+  issues.push(...results.filter((result) => result.status !== "verified").map(describeVerificationFailure));
+  if (issues.length > 0) throw new Error(issues.join("\n"));
+  return results;
 }
 
 export function parseRemoteTagOutput(output) {

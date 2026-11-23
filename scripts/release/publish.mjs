@@ -15,8 +15,9 @@ import {
   planPublish,
   planTag,
   publicationEnvironment,
+  publishThenVerify,
   remoteTagCommit,
-  waitForNpmVersion,
+  verifyPublishedVersions,
 } from "./lib/registry.mjs";
 import { validateFixedGroupCoherence, validatePackageMetadata } from "./lib/validate.mjs";
 
@@ -88,7 +89,15 @@ function planPackage(pkg, packDir) {
     );
   }
 
-  return { decision, initialPublication, pkg, spec, tarballPath: packed.tarballPath };
+  return {
+    decision,
+    initialPublication,
+    integrity: packed.integrity,
+    name: pkg.manifest.name,
+    spec,
+    tarballPath: packed.tarballPath,
+    version: pkg.manifest.version,
+  };
 }
 
 function buildPublishPlan(order, packDir) {
@@ -110,11 +119,6 @@ function buildPublishPlan(order, packDir) {
 }
 
 function publishEntry(entry) {
-  if (entry.decision !== "publish") {
-    log(`${entry.spec} already published with matching integrity; skipping publish.`);
-    return;
-  }
-
   log(`Publishing ${entry.spec}`);
   // Publish the exact tarball whose integrity was checked during planning. Publishing
   // the directory would repack it and could make the registry artifact differ from
@@ -131,14 +135,17 @@ function publishEntry(entry) {
   if (publishResult.status !== 0) {
     throw new Error(`pnpm publish failed for ${entry.spec}.`);
   }
+}
 
-  const published = waitForNpmVersion(entry.spec, entry.pkg.manifest.version, {
-    onRetry: ({ attempt, attempts }) => log(`Waiting for ${entry.spec} on npm (${attempt}/${attempts}).`),
+async function verifyEntries(entries) {
+  if (entries.length > 0) log(`Verifying ${entries.length} published package(s) on npm.`);
+  const results = await verifyPublishedVersions(entries, {
+    onRetry: ({ attempt, delayMs, spec }) => log(`Waiting ${delayMs / 1000}s for ${spec} on npm (attempt ${attempt}).`),
   });
-  if (!published) {
-    throw new Error(`${entry.spec} did not verify on npm after publishing.`);
+  for (const result of results) {
+    if (result.status === "verified") log(`Verified ${result.spec} on npm.`);
   }
-  log(`Verified ${entry.spec} on npm.`);
+  return results;
 }
 
 function ensureTag(tagName, releaseCommit) {
@@ -202,7 +209,7 @@ function writeSummary(releaseCommit, plan) {
   if (summaryPath) appendFileSync(summaryPath, summaryLines);
 }
 
-function run() {
+async function run() {
   const contextIssue = bootstrapContextIssue({
     allowInitialPublish,
     dryRun,
@@ -223,7 +230,7 @@ function run() {
   try {
     const plan = buildPublishPlan(order, packDir);
     for (const entry of plan) {
-      log(`${entry.spec}: ${entry.decision === "publish" ? "will publish" : "already published, matches"}`);
+      log(`${entry.spec}: ${entry.decision === "publish" ? "will publish" : "already published, matches; skipping"}`);
     }
 
     if (dryRun) {
@@ -231,7 +238,7 @@ function run() {
       return;
     }
 
-    for (const entry of plan) publishEntry(entry);
+    await publishThenVerify(plan, { publish: publishEntry, verify: verifyEntries });
 
     const releaseCommit = tagRelease(version, plan);
     publishGithubRelease(version);
@@ -242,7 +249,7 @@ function run() {
 }
 
 try {
-  run();
+  await run();
 } catch (error) {
   process.stderr.write(`::error::${error instanceof Error ? error.message : String(error)}\n`);
   process.exitCode = 1;
