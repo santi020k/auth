@@ -1,7 +1,7 @@
 {
   "name": "@santi020k/auth-client",
   "version": "0.6.0",
-  "description": "Typed browser client for Santiago-owned email OTP and passkey authentication.",
+  "description": "Typed browser and native clients for Santiago-owned email OTP and passkey authentication.",
   "license": "MIT",
   "author": {
     "name": "Santiago Molina",
@@ -15,6 +15,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./native": {
+      "types": "./dist/native.d.ts",
+      "import": "./dist/native.js"
     }
   },
   "files": [

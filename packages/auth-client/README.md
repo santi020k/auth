@@ -45,3 +45,33 @@ When the server enables an approved social provider, `signInWithSocial(provider,
 `linkSocialAccount(provider, options)` links it to an already authenticated user. Both return a typed redirect result
 when automatic redirects are disabled. Provider credentials, allowed identities, callback routes, scopes, and
 account-linking confirmation UI remain consumer-owned.
+
+## Native clients
+
+`@santi020k/auth-client/native` signs React Native, Expo, and other non-browser apps in with email codes. It has no
+Better Auth or DOM dependency. The server must enable `nativeClients: true` in `@santi020k/auth-cloudflare`.
+
+```ts
+import { createNativeAuthClient } from "@santi020k/auth-client/native";
+import * as SecureStore from "expo-secure-store";
+
+const auth = createNativeAuthClient({
+  baseURL: "https://api.example.com",
+  tokenStore: {
+    clear: () => SecureStore.deleteItemAsync("session"),
+    get: () => SecureStore.getItemAsync("session"),
+    set: (token) => SecureStore.setItemAsync("session", token),
+  },
+});
+
+await auth.requestEmailOtp("person@example.com");
+const result = await auth.signInWithEmailOtp("person@example.com", "123456");
+const response = await auth.fetch("/api/profile"); // sends Authorization: Bearer
+```
+
+- The signed token is kept only in the store you provide; back it with the Keychain, Keystore, or another platform
+  secure store, never plain local storage.
+- `getSession()` drops a token the server rejects and keeps it when the server is unreachable.
+- `signOut()` revokes the session when the server is reachable and always forgets the local token.
+- Pass `mode: "browser"` (for example in an Expo web build) to use the same calls with credentialed cookies and no
+  native header.
