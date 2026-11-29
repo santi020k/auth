@@ -171,3 +171,21 @@ Reviewed upstream migration notes require no API or D1 schema migration for this
 explicit origin and relying-party ID, and the repository does not enable OAuth-provider, identity provisioning, or wildcard-origin
 flows. Existing OTP, session, origin, D1, and rendered passkey tests remain required. Consumers still own their
 databases and must validate their own real-origin login before adopting the release.
+
+## Native clients and Lumen 5 (v0.7.0)
+
+This minor release adds opt-in native email OTP clients and ports the pending documentation redesign.
+
+- `@santi020k/auth-cloudflare` accepts `nativeClients: true`. Requests without an `Origin` header that send
+  `X-Santi-Auth-Client: native` may request a code, sign in, and sign out; their session is a signed bearer token in
+  `set-auth-token`. Every other route, including passkeys and session management, stays browser-only. The default is
+  unchanged, so existing consumers need no code or schema change.
+- `@santi020k/auth-client/native` is a new dependency-free subpath for React Native and Expo. The browser entry is
+  unchanged apart from moving runtime-neutral helpers into an internal module.
+- `AuthClientFailure` now always carries `diagnostic` (`null` when there is no technical cause). Code that constructs
+  failures by hand must add it; render only `message` in product UI.
+- Quality is pinned to 2.1.0 locally and in CI. The website moves to Lumen 5 with refreshed lint and site tooling.
+
+No D1 migration, secret rotation, or cookie change is required. Native support stays off until a consumer opts in, so
+the rollback is to release a new version with the change reverted; consumers that enabled native clients must turn the
+option off first, after which existing bearer tokens simply stop being accepted and native users sign in again.

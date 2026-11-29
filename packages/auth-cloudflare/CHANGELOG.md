@@ -1,5 +1,22 @@
 # @santi020k/auth-cloudflare
 
+## 0.7.0
+
+### Minor Changes
+
+- 83d3cce: Add opt-in native email OTP clients. `nativeClients: true` admits requests without an Origin header that send
+  `X-Santi-Auth-Client: native` to the email-code and sign-out routes and returns a signed bearer token in
+  `set-auth-token` instead of a cookie. `@santi020k/auth-client/native` adds a dependency-free client for React Native,
+  Expo, and other non-browser runtimes that stores the token through a consumer-provided secure store.
+
+### Patch Changes
+
+- e97cb97: Refresh authentication and Cloudflare dependencies while preserving application-owned identity, cookie, migration,
+  and recovery boundaries. Adopt Lumen 5 for documentation navigation, reading tools, themes, and optional motion.
+
+  Keep the existing Node.js runtime range and TypeScript 5.9 toolchain. This update performs no consumer database or
+  secret migration; applications must continue to verify email delivery and passkeys on their own origins.
+
 ## 0.6.0
 
 ### Minor Changes
