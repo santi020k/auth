@@ -79,7 +79,7 @@ pnpm dev:website
 ```
 
 Open `http://127.0.0.1:4393`. The [documentation design guide](docs/design-guide.md) defines the forest-green visual
-system, Lumen v4 components, responsive navigation, themes, and reduced-motion behavior.
+system, Lumen 5 components, responsive navigation, themes, and reduced-motion behavior.
 
 Before integrating a real application, copy and review the schema migration, configure a unique `AUTH_SECRET`, cookie
 prefix, origin, and either `OWNER_EMAIL` or an application-owned member lookup, then connect a real transactional email
