@@ -1,5 +1,5 @@
 {
-  "generatorVersion": "1.2.0",
+  "generatorVersion": "1.2.2",
   "routes": {
     "/packages": {
       "alt": "santi020k auth — reusable authentication package responsibilities",
@@ -10,8 +10,8 @@
           "height": 630,
           "output": "packages.webp",
           "primary": true,
-          "url": "/og/packages.webp?v=0340d2904e7f",
-          "version": "0340d2904e7f",
+          "url": "/og/packages.webp?v=8fdab0ea6be8",
+          "version": "8fdab0ea6be8",
           "width": 1200
         }
       ],
@@ -30,8 +30,8 @@
           "height": 630,
           "output": "multi-user.webp",
           "primary": true,
-          "url": "/og/multi-user.webp?v=fa092612c9e9",
-          "version": "fa092612c9e9",
+          "url": "/og/multi-user.webp?v=21a5fe941a75",
+          "version": "21a5fe941a75",
           "width": 1200
         }
       ],
@@ -50,8 +50,8 @@
           "height": 630,
           "output": "home.webp",
           "primary": true,
-          "url": "/og/home.webp?v=bec202de9121",
-          "version": "bec202de9121",
+          "url": "/og/home.webp?v=2f6f72bb463a",
+          "version": "2f6f72bb463a",
           "width": 1200
         }
       ],
