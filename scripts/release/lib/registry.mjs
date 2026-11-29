@@ -63,7 +63,7 @@ const registryOrigin = "https://registry.npmjs.org";
 // cached by the CDN and by the npm CLI for five minutes. Planning reads that document just before
 // publishing, so asking `npm view` again reported the pre-publish state until that cache expired.
 export function registryVersionUrl(name, version) {
-  return `${registryOrigin}/${name.replace("/", "%2F")}/${encodeURIComponent(version)}`;
+  return `${registryOrigin}/${name.replaceAll("/", "%2F")}/${encodeURIComponent(version)}`;
 }
 
 function manifestField(manifest, key) {
