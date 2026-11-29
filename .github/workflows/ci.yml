@@ -66,9 +66,9 @@ jobs:
       - run: pnpm --filter @santi020k/auth-website exec playwright install --with-deps chromium
         if: steps.scope.outputs.browser == 'true'
       - name: Run Quality
-        uses: santi020k/quality@ff490e9efbd5fdfbdb1e6c404f1741d04c57f585 # v2.0.0
+        uses: santi020k/quality@b456ccc07a80cac227cc314be16c8309557ea8e6 # v2.1.0
         with:
-          version: v2.0.0
+          version: v2.1.0
           changed-only: false
           fail-level: warning
           report-level: warning
@@ -103,9 +103,9 @@ jobs:
         run: |
           set -euo pipefail
           curl --proto '=https' --tlsv1.2 --fail --location --silent --show-error \
-            https://raw.githubusercontent.com/santi020k/quality/ff490e9efbd5fdfbdb1e6c404f1741d04c57f585/install.sh \
+            https://raw.githubusercontent.com/santi020k/quality/b456ccc07a80cac227cc314be16c8309557ea8e6/install.sh \
             --output "$RUNNER_TEMP/install-quality.sh"
-          QUALITY_INSTALL_DIR="$RUNNER_TEMP/quality-bin" sh "$RUNNER_TEMP/install-quality.sh" santi020k/quality v2.0.0
+          QUALITY_INSTALL_DIR="$RUNNER_TEMP/quality-bin" sh "$RUNNER_TEMP/install-quality.sh" santi020k/quality v2.1.0
           echo "$RUNNER_TEMP/quality-bin" >> "$GITHUB_PATH"
       - name: Test the committed impact policy
         run: node --test scripts/quality-impact.test.mjs
