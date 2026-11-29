@@ -56,6 +56,8 @@ async function waitForCode(email: string): Promise<string> {
 }
 
 async function nativeSignIn(instance: MultiUserAuthInstance, email: string): Promise<Response> {
+  // Let deliveries started by earlier requests land first so the code read below is this one.
+  await Promise.all(backgroundTasks);
   codes.delete(email);
   const send = await instance.handler(post("native", "/email-otp/send-verification-otp", { email, type: "sign-in" }));
   assert.equal(send.status, 200, await send.clone().text());
@@ -71,6 +73,8 @@ function createAuth(nativeClients: boolean, cookiePrefix: string): MultiUserAuth
     baseURL: origin,
     cookiePrefix,
     database: harness.database,
+    // These tests sign the same address in repeatedly; the package default allows three codes.
+    emailOtpRateLimit: { max: 100, window: 60 },
     nativeClients,
     secret,
     sendVerificationOTP: ({ email, otp }) => {
@@ -186,6 +190,74 @@ void describe("native email OTP clients", () => {
     assert.equal(response.status, 403);
     const revoke = await auth.handler(post("native", "/revoke-sessions", {}));
     assert.equal(revoke.status, 403);
+  });
+
+  void it("does not let a bearer token reach browser-only routes with a copied origin", async () => {
+    const signIn = await nativeSignIn(auth, memberEmail);
+    const token = signIn.headers.get(NATIVE_AUTH_TOKEN_HEADER);
+    assert.ok(token, await signIn.clone().text());
+    const bearer = { Authorization: `Bearer ${token}` };
+
+    const sessions = await auth.handler(
+      new Request(`${origin}/api/auth/list-sessions`, { headers: headersFor("browser", bearer) }),
+    );
+    assert.equal(sessions.status, 401);
+
+    const revoke = await auth.handler(post("browser", "/revoke-sessions", {}, bearer));
+    assert.equal(revoke.status, 401);
+    assert.ok(await auth.resolveSession(new Headers(bearer)), "the session survives the forged request");
+
+    const nativeList = await auth.handler(
+      new Request(`${origin}/api/auth/list-sessions`, { headers: headersFor("native", bearer) }),
+    );
+    assert.equal(nativeList.status, 403);
+  });
+
+  void it("rejects a browser preflight that asks for the native header and a null origin", async () => {
+    const preflight = await auth.handler(
+      new Request(`${origin}/api/auth/sign-in/email-otp`, {
+        headers: {
+          "Access-Control-Request-Headers": `content-type, ${NATIVE_AUTH_CLIENT_HEADER.toLowerCase()}`,
+          "Access-Control-Request-Method": "POST",
+          Origin: origin,
+        },
+        method: "OPTIONS",
+      }),
+    );
+    assert.equal(preflight.status, 403);
+
+    const sandboxed = await auth.handler(
+      post("native", "/email-otp/send-verification-otp", { email: memberEmail, type: "sign-in" }, { Origin: "null" }),
+    );
+    assert.equal(sandboxed.status, 403);
+  });
+
+  void it("ignores bearer tokens when native clients are off", async () => {
+    const signIn = await nativeSignIn(auth, memberEmail);
+    const token = signIn.headers.get(NATIVE_AUTH_TOKEN_HEADER);
+    assert.ok(token);
+    assert.equal(await browserOnlyAuth.resolveSession(new Headers({ Authorization: `Bearer ${token}` })), null);
+  });
+
+  void it("rejects Turnstile together with native clients", () => {
+    assert.ok(harness);
+    const database = harness.database;
+    assert.throws(
+      () =>
+        createMultiUserAuth({
+          appName: "Native and Turnstile",
+          authorizeEmail: () => true,
+          baseURL: origin,
+          cookiePrefix: "native-turnstile",
+          database,
+          nativeClients: true,
+          secret,
+          sendVerificationOTP: () => Promise.resolve(),
+          turnstile: { secretKey: "turnstile-secret-key-for-tests" },
+          waitUntil: () => undefined,
+        }),
+      /auth_turnstile_native_clients_unsupported/u,
+    );
   });
 
   void it("refuses native clients unless the consumer opts in", async () => {

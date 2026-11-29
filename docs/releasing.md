@@ -178,7 +178,9 @@ This minor release adds opt-in native email OTP clients and ports the pending do
 
 - `@santi020k/auth-cloudflare` accepts `nativeClients: true`. Requests without an `Origin` header that send
   `X-Santi-Auth-Client: native` may request a code, sign in, and sign out; their session is a signed bearer token in
-  `set-auth-token`. Every other route, including passkeys and session management, stays browser-only. The default is
+  `set-auth-token`; they may also read `GET /get-session`. Every other auth route rejects native requests, and
+  non-native requests lose any `Authorization` header, so passkeys and session management stay browser-only.
+  Turnstile and native clients cannot be combined. The default is
   unchanged, so existing consumers need no code or schema change.
 - `@santi020k/auth-client/native` is a new dependency-free subpath for React Native and Expo. The browser entry is
   unchanged apart from moving runtime-neutral helpers into an internal module.
@@ -188,4 +190,6 @@ This minor release adds opt-in native email OTP clients and ports the pending do
 
 No D1 migration, secret rotation, or cookie change is required. Native support stays off until a consumer opts in, so
 the rollback is to release a new version with the change reverted; consumers that enabled native clients must turn the
-option off first, after which existing bearer tokens simply stop being accepted and native users sign in again.
+option off first, after which existing bearer tokens stop being accepted and native users sign in again. Their session
+rows remain until expiry but are unreachable without a cookie; call `revokeAllSessions(userId)` or prune them if the
+consumer wants them removed immediately.

@@ -178,13 +178,15 @@ export function createNativeAuthClient(options: NativeAuthClientOptions): Native
     },
     signOut: async () => {
       try {
+        // A native device without a token has nothing to revoke on the server.
+        if (store && !(await store.get())) return { data: undefined, error: null, ok: true };
         const response = await postAuth("/sign-out", {});
         if (!response.ok) return { data: null, error: await failureFrom(response), ok: false };
         return { data: undefined, error: null, ok: true };
       } catch (error: unknown) {
         return { data: null, error: normalizeAuthClientError(error), ok: false };
       } finally {
-        await store?.clear();
+        await store?.clear().catch(() => undefined);
       }
     },
   };

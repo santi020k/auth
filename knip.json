@@ -11,7 +11,7 @@
       "entry": ["src/*.ts", "tests/**/*.test.ts", "tests/subpath-types.ts", "tests/v03-compat-types.ts"]
     },
     "packages/auth-client": {
-      "entry": ["src/index.ts", "tests/**/*.test.ts"]
+      "entry": ["src/index.ts", "src/native.ts", "tests/**/*.test.ts"]
     },
     "packages/auth-email-resend": {
       "entry": ["src/index.ts", "tests/**/*.test.ts"]

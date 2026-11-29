@@ -158,6 +158,23 @@ void describe("native auth client", () => {
     assert.equal(store.value, null);
   });
 
+  void it("signs out locally without a request when no token is stored", async () => {
+    const server = fakeServer({});
+    const client = createNativeAuthClient({ baseURL, fetch: server.fetchImpl, tokenStore: memoryStore() });
+
+    assert.deepEqual(await client.signOut(), { data: undefined, error: null, ok: true });
+    assert.equal(server.requests.length, 0);
+  });
+
+  void it("reports sign-out as a result even when clearing the store fails", async () => {
+    const store = memoryStore(signedToken);
+    store.clear = () => Promise.reject(new Error("keychain unavailable"));
+    const server = fakeServer({ "POST /api/auth/sign-out": () => Response.json({ success: true }) });
+    const client = createNativeAuthClient({ baseURL, fetch: server.fetchImpl, tokenStore: store });
+
+    assert.equal((await client.signOut()).ok, true);
+  });
+
   void it("uses credentialed cookies without the native header in browser mode", async () => {
     const server = fakeServer({
       "GET /api/auth/get-session": () => Response.json(sessionBody),

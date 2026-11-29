@@ -25,6 +25,7 @@ export const NATIVE_AUTH_CLIENT_VALUE = "native";
 /** Response header that carries the signed bearer session token to a native client. */
 export const NATIVE_AUTH_TOKEN_HEADER = "set-auth-token";
 const NATIVE_UNSAFE_PATHS = ["/email-otp/send-verification-otp", "/sign-in/email-otp", "/sign-out"] as const;
+const NATIVE_SAFE_PATHS = ["/get-session"] as const;
 
 export interface AuthTableNames {
   account: string;
@@ -439,6 +440,8 @@ function resolveConfiguredOrigins(options: {
 
 function resolveAuthPolicy(options: BaseAuthPolicyOptions): AuthPolicy {
   if (!options.appName.trim()) throw new Error("owner_auth_app_name_invalid");
+  // Native clients cannot produce a browser Turnstile token for the email-code endpoint.
+  if (options.nativeClients === true && options.turnstile) throw new Error("auth_turnstile_native_clients_unsupported");
   validateSecrets(options);
   const { baseURL, browserOrigin } = resolveConfiguredOrigins(options);
 
@@ -533,8 +536,22 @@ export function isNativeAuthRequest(policy: Pick<AuthPolicy, "nativeClients">, r
   );
 }
 
-function isNativeUnsafePath(policy: AuthPolicy, path: string): boolean {
-  return NATIVE_UNSAFE_PATHS.some((suffix) => path === `${policy.basePath}${suffix}`);
+function isNativePath(policy: AuthPolicy, method: string, path: string): boolean {
+  const paths: readonly string[] = SAFE_METHODS.has(method) ? NATIVE_SAFE_PATHS : NATIVE_UNSAFE_PATHS;
+  return paths.some((suffix) => path === `${policy.basePath}${suffix}`);
+}
+
+/**
+ * Bearer tokens belong to native clients only. Every other request loses its `Authorization`
+ * header before Better Auth sees it, so a token cannot reach browser-only routes (passkeys,
+ * session inventory, profile changes) by pairing itself with a copied `Origin` header.
+ */
+function withoutForeignBearer(policy: AuthPolicy, request: Request): Request {
+  if (policy.nativeClients !== true || isNativeAuthRequest(policy, request)) return request;
+  if (!request.headers.has("Authorization")) return request;
+  const headers = new Headers(request.headers);
+  headers.delete("Authorization");
+  return new Request(request, { headers });
 }
 
 /**
@@ -582,8 +599,9 @@ function preflightResponse(policy: AuthPolicy, request: Request): Response {
 function isRejectedBoundary(policy: AuthPolicy, request: Request, url: URL, path: string): boolean {
   const origin = request.headers.get("Origin");
   if (url.origin !== policy.baseURL || (origin !== null && origin !== policy.origin)) return true;
-  if (SAFE_METHODS.has(request.method.toUpperCase()) || origin === policy.origin) return false;
-  return !(isNativeAuthRequest(policy, request) && isNativeUnsafePath(policy, path));
+  const method = request.method.toUpperCase();
+  if (isNativeAuthRequest(policy, request)) return !isNativePath(policy, method, path);
+  return !SAFE_METHODS.has(method) && origin !== policy.origin;
 }
 
 async function enforceRequestBoundary(
@@ -969,7 +987,8 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
       await emitSecurityEvent(options.onSecurityEvent, { revokedSessions, type: "emergency_lockout", userId });
       return revokedSessions;
     },
-    handler: async (request: Request): Promise<Response> => {
+    handler: async (incoming: Request): Promise<Response> => {
+      const request = withoutForeignBearer(policy, incoming);
       const rejection = await enforceAuthRequest(
         policy,
         authorizeEmail,

@@ -4,6 +4,9 @@
 
 ### Minor Changes
 
+- `AuthClientFailure` now always includes `diagnostic` (`null` when there is no technical cause); code that builds
+  failures by hand must add it. Thrown `Error` values now map to a generic, user-safe message, with the original detail
+  kept in `diagnostic`.
 - 83d3cce: Add opt-in native email OTP clients. `nativeClients: true` admits requests without an Origin header that send
   `X-Santi-Auth-Client: native` to the email-code and sign-out routes and returns a signed bearer token in
   `set-auth-token` instead of a cookie. `@santi020k/auth-client/native` adds a dependency-free client for React Native,

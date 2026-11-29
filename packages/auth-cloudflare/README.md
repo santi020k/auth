@@ -178,12 +178,16 @@ header and cannot rely on cookies, so the package admits a request as native onl
 - the request sends `X-Santi-Auth-Client: native` (`NATIVE_AUTH_CLIENT_HEADER`). A hostile web page cannot add this
   header cross-origin, because the preflight only allows `Content-Type`.
 
-Native requests may only call `/email-otp/send-verification-otp`, `/sign-in/email-otp`, `/sign-out`, and the safe
-`GET /get-session`. Passkeys, session inventory, and revocation of other sessions stay browser-only.
+Native requests may only call `POST /email-otp/send-verification-otp`, `POST /sign-in/email-otp`, `POST /sign-out`,
+and `GET /get-session`; any other auth route answers 403. Requests that are not native lose their `Authorization`
+header before Better Auth sees them, so a bearer token cannot reach passkeys, session inventory, revocation, or profile
+routes even when paired with a copied `Origin` header. Turnstile cannot be combined with native clients, because a
+native app cannot produce a browser challenge token; configuring both throws `auth_turnstile_native_clients_unsupported`.
 
 A successful native sign-in returns the signed session token in the `set-auth-token` response header
 (`NATIVE_AUTH_TOKEN_HEADER`) and no `Set-Cookie`. The app stores it in platform secure storage and sends
-`Authorization: Bearer <token>` on later requests; `resolveSession` and the Hono middleware accept it. Unsigned tokens,
+`Authorization: Bearer <token>` on later requests; `resolveSession` and the Hono middleware accept it for the
+consumer's own API routes. Unsigned tokens,
 including the raw `token` field in the sign-in body, are rejected. Browser responses never expose `set-auth-token`.
 
 ```ts
