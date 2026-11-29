@@ -1,10 +1,20 @@
 <p align="center">
-  <img src="apps/website/public/favicon.svg" alt="santi020k auth" width="88">
+  <a href="README.md">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/hero-dark.svg">
+      <img src="docs/assets/readme/hero-light.svg" alt="santi020k auth — Shared authentication. Application-owned boundaries." width="1200" height="360">
+    </picture>
+  </a>
 </p>
 
 <h1 align="center">santi020k auth</h1>
 
 <p align="center">Reusable authentication with application-owned identities and security boundaries.</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-13967e?style=flat-square" alt="License: MIT"></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/workspace-Monorepo-246548?style=flat-square" alt="Workspace: Monorepo"></a>
+</p>
 
 Reusable authentication policy for Santiago-owned applications. The first adapter is
 `@santi020k/auth-cloudflare`, an email-code and passkey implementation for Hono applications on Cloudflare Workers and
