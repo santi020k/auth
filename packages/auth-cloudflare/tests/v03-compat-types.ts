@@ -1,10 +1,14 @@
+import type { D1Database } from "@cloudflare/workers-types";
+
 import type { AuthSessionIdentity, OwnerAuthOptions, resolveOwnerAuthPolicy } from "../src/index.js";
 
 declare const database: D1Database;
 
 export const legacyPolicyOptions: Parameters<typeof resolveOwnerAuthPolicy>[0] = {
   appName: "v0.3 compatibility fixture",
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- v0.3 compatibility coverage; remove with the alias.
   applicationOrigin: "https://app.example.com",
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- v0.3 compatibility coverage; remove with the alias.
   authServerURL: "https://api.app.example.com",
   cookiePrefix: "v03-owner",
   emailOtpRateLimit: { max: 4, window: 300 },
@@ -23,7 +27,9 @@ export const legacyIdentity: AuthSessionIdentity = {
 
 export const legacyRuntimeOptions: OwnerAuthOptions = {
   appName: "v0.3 compatibility fixture",
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- v0.3 compatibility coverage; remove with the alias.
   applicationOrigin: "https://app.example.com",
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- v0.3 compatibility coverage; remove with the alias.
   authServerURL: "https://api.app.example.com",
   cookiePrefix: "v03-owner",
   database,

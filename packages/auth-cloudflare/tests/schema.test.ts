@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import type { D1Database } from "@cloudflare/workers-types";
 import { Miniflare } from "miniflare";
 
 import { checkAuthSchema, checkOwnerAuthSchema } from "../src/schema.js";
@@ -12,6 +13,21 @@ let databaseSequence = 0;
 
 async function canonicalSchema(): Promise<string> {
   return readFile(canonicalSchemaPath, "utf8");
+}
+
+// Miniflare types bindings with `@cloudflare/workers-types/experimental`, while the auth packages accept the stable
+// entry point's `D1Database` class type. Narrow the binding at runtime instead of asserting across declarations.
+function isD1Database(value: unknown): value is D1Database {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "batch" in value &&
+    typeof value.batch === "function" &&
+    "exec" in value &&
+    typeof value.exec === "function" &&
+    "prepare" in value &&
+    typeof value.prepare === "function"
+  );
 }
 
 async function createDatabase(): Promise<{ database: D1Database; miniflare: Miniflare }> {
@@ -38,7 +54,12 @@ async function createDatabase(): Promise<{ database: D1Database; miniflare: Mini
       },
     ],
   });
-  return { database: await miniflare.getD1Database("AUTH_DB"), miniflare };
+  const binding: unknown = await miniflare.getD1Database("AUTH_DB");
+  if (!isD1Database(binding)) {
+    await miniflare.dispose();
+    throw new Error("schema_test_d1_binding_invalid");
+  }
+  return { database: binding, miniflare };
 }
 
 async function applySql(database: D1Database, sql: string): Promise<void> {

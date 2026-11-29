@@ -112,7 +112,9 @@ void describe("owner auth policy", () => {
   void it("retains v0.3 origin, secret-rotation, and OTP-rate-limit options", () => {
     const policy = resolveOwnerAuthPolicy({
       appName: "Legacy-compatible owner workspace",
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- v0.3 compatibility coverage; remove with the alias.
       applicationOrigin: "https://planner.example.com",
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- v0.3 compatibility coverage; remove with the alias.
       authServerURL: "https://api.planner.example.com",
       cookiePrefix: "legacy-owner",
       emailOtpRateLimit: { max: 4, window: 300 },
