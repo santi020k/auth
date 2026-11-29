@@ -13,53 +13,44 @@ catalog:
   "@astrojs/check": 0.9.10
   "@axe-core/playwright": 4.13.0
   "@changesets/cli": 3.0.3
-  "@cloudflare/workers-types": 5.20260926.1
+  "@cloudflare/workers-types": 5.20261006.1
   "@playwright/test": 1.63.0
   "@astrojs/sitemap": 3.7.4
-  "@santi020k/astro-doctor": 1.3.2
   "@santi020k/commitprompt": 1.1.0
-  "@santi020k/eslint-config-astro": 3.1.4
-  "@santi020k/eslint-config-basic": 3.5.4
-  "@santi020k/eslint-config-extensions": 3.1.3
-  "@santi020k/eslint-config-formats": 3.1.3
-  "@santi020k/eslint-config-hono": 3.1.2
-  "@santi020k/eslint-config-libraries": 3.1.3
-  "@santi020k/eslint-config-testing": 3.1.3
-  "@santi020k/eslint-config-tools": 3.1.3
-  "@santi020k/eslint-plugin-astro-doctor": 1.3.2
-  "@santi020k/lumen-astro": 4.1.0
-  "@santi020k/og": 1.1.1
-  "@types/node": 26.6.2
-  astro: 7.3.5
+  "@santi020k/eslint-config-astro": 3.1.7
+  "@santi020k/eslint-config-basic": 3.7.0
+  "@santi020k/eslint-config-extensions": 3.1.6
+  "@santi020k/eslint-config-formats": 3.1.6
+  "@santi020k/eslint-config-hono": 3.1.5
+  "@santi020k/eslint-config-libraries": 3.1.7
+  "@santi020k/eslint-config-testing": 3.1.7
+  "@santi020k/eslint-config-tools": 3.1.6
+  "@santi020k/eslint-plugin-astro-doctor": 1.7.0
+  "@santi020k/lumen-astro": 5.3.0
+  "@santi020k/og": 1.2.2
+  "@types/node": 26.6.11
+  astro: 7.3.6
   better-auth: 1.7.25
-  cspell: 10.3.4
+  cspell: 10.5.2
   esbuild: 0.28.2
-  eslint: 10.11.0
+  eslint: 10.16.0
   hono: 4.13.14
-  knip: 6.38.0
-  lint-staged: 17.5.1
-  miniflare: 5.20260923.0-alpha
+  knip: 6.49.0
+  lint-staged: 17.6.2
+  miniflare: 5.20261006.0-alpha
   prettier: 3.9.9
   prettier-plugin-astro: 1.1.0
-  publint: 0.3.24
+  publint: 0.3.25
   # TypeScript 6+ removes APIs still required by the current owned ESLint and Astro toolchain.
   typescript: 5.9.3
-  wrangler: 4.141.0
+  wrangler: 4.148.0
 
 minimumReleaseAgeExclude:
+  - "@santi020k/*"
   - "@cloudflare/workers-types@5.20260926.1"
-  - "@santi020k/eslint-config-basic@3.5.4"
-  - "@santi020k/eslint-config-core@3.1.3"
-  - "@santi020k/eslint-config-typescript@3.1.5"
   - hono@4.13.14
   - miniflare@5.20260921.1-alpha || 5.20260923.0-alpha || 5.20260925.0-alpha
   - wrangler@4.141.0
-  - "@santi020k/eslint-config-extensions@3.1.3"
-  - "@santi020k/eslint-config-hono@3.1.2"
-  - "@santi020k/eslint-config-libraries@3.1.3"
-  - "@santi020k/eslint-config-testing@3.1.3"
-  - "@santi020k/eslint-config-formats@3.1.3"
-  - "@santi020k/eslint-config-tools@3.1.3"
   - "@cspell/cspell-bundled-dicts@10.3.4"
   - "@cspell/cspell-json-reporter@10.3.4"
   - "@cspell/cspell-performance-monitor@10.3.4"
@@ -73,7 +64,6 @@ minimumReleaseAgeExclude:
   - "@cspell/rpc@10.3.4"
   - "@cspell/strong-weak-map@10.3.4"
   - "@cspell/url@10.3.4"
-  - "@santi020k/eslint-config-astro@3.1.4"
   - astro@7.3.5
   - cspell-config-lib@10.3.4
   - cspell-dictionary@10.3.4
@@ -84,9 +74,7 @@ minimumReleaseAgeExclude:
   - cspell-lib@10.3.4
   - cspell-trie-lib@10.3.4
   - cspell@10.3.4
-  - "@santi020k/lumen-astro@4.1.0"
-  - "@santi020k/lumen-core@4.1.0"
-  - "@santi020k/lumen@4.1.0 || 4.2.0"
+  - satori@0.36.0
 
 peerDependencyRules:
   # jsx-a11y 6.10.2 works through the owned ESLint 10 flat-config preset, but its published peer range stops at 9.
@@ -103,5 +91,6 @@ overrides:
   "http-cache-semantics@<=4.2.0": 4.3.0
   "source-map-js@>=1.0.0 <1.2.2": 1.2.2
   "sharp@<0.35.5": 0.35.5
-  "@santi020k/lumen": 4.2.0
+  # Satori pins 0.7.3; retain its minor contract with the ZIP64 parser fix.
+  "fflate@0.7.3": 0.7.5
   vitest: 4.1.11

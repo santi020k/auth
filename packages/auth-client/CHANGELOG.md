@@ -1,5 +1,32 @@
 # @santi020k/auth-client
 
+## 0.7.0
+
+### Minor Changes
+
+- `AuthClientFailure` now always includes `diagnostic` (`null` when there is no technical cause); code that builds
+  failures by hand must add it. Thrown `Error` values now map to a generic, user-safe message, with the original detail
+  kept in `diagnostic`.
+- 83d3cce: Add opt-in native email OTP clients. `nativeClients: true` admits requests without an Origin header that send
+  `X-Santi-Auth-Client: native` to the email-code and sign-out routes and returns a signed bearer token in
+  `set-auth-token` instead of a cookie. `@santi020k/auth-client/native` adds a dependency-free client for React Native,
+  Expo, and other non-browser runtimes that stores the token through a consumer-provided secure store.
+
+### Patch Changes
+
+- e97cb97: Refresh authentication and Cloudflare dependencies while preserving application-owned identity, cookie, migration,
+  and recovery boundaries. Adopt Lumen 5 for documentation navigation, reading tools, themes, and optional motion.
+
+  Keep the existing Node.js runtime range and TypeScript 5.9 toolchain. This update performs no consumer database or
+  secret migration; applications must continue to verify email delivery and passkeys on their own origins.
+
+- e97cb97: Separate safe authentication guidance from developer diagnostics so raw WebAuthn exceptions and specification URLs do
+  not become end-user copy.
+
+  Consumers constructing `AuthClientFailure` directly must now include `diagnostic: null` when there is no technical
+  cause. Render only `message`; keep diagnostic details behind the consuming application's privacy and redaction policy.
+  Passkey sign-in still verifies that a server session exists before reporting success.
+
 ## 0.6.0
 
 No changes in this release.

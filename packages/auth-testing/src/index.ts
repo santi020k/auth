@@ -20,6 +20,21 @@ function splitSqlStatements(sql: string): string[] {
     .filter(Boolean);
 }
 
+// Miniflare types bindings with `@cloudflare/workers-types/experimental`, while the auth packages accept the stable
+// entry point's `D1Database` class type. Narrow the binding at runtime instead of asserting across declarations.
+function isD1Database(value: unknown): value is D1Database {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "batch" in value &&
+    typeof value.batch === "function" &&
+    "exec" in value &&
+    typeof value.exec === "function" &&
+    "prepare" in value &&
+    typeof value.prepare === "function"
+  );
+}
+
 export async function createAuthD1TestHarness(options: AuthD1TestHarnessOptions = {}): Promise<AuthD1TestHarness> {
   const databaseName = options.databaseName ?? `auth-test-${crypto.randomUUID()}`;
   const miniflare = new Miniflare({
@@ -43,7 +58,12 @@ export async function createAuthD1TestHarness(options: AuthD1TestHarnessOptions 
       },
     ],
   });
-  const database = await miniflare.getD1Database("AUTH_DB");
+  const binding: unknown = await miniflare.getD1Database("AUTH_DB");
+  if (!isD1Database(binding)) {
+    await miniflare.dispose();
+    throw new Error("auth_test_d1_binding_invalid");
+  }
+  const database = binding;
   const migration =
     options.migration ??
     createAuthD1Migration(options.tablePrefix === undefined ? {} : { tablePrefix: options.tablePrefix });

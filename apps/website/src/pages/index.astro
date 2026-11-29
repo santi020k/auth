@@ -1,23 +1,22 @@
 ---
-import { Badge, ButtonLink, Card, CodeTabs } from "@santi020k/lumen-astro";
+import { Badge, ButtonLink, Card, CodeTabs, ScrollReveal } from "@santi020k/lumen-astro";
 
-import packageManifest from "../../../../packages/auth-cloudflare/package.json";
 import BaseLayout from "../layouts/BaseLayout.astro";
+import { packageVersion } from "../lib/package-version";
 import { homePage, homeStructuredData, siteDescription } from "../lib/seo";
 
 const npmPackageURL = "https://www.npmjs.com/package/@santi020k/auth-cloudflare";
-const packageVersion = packageManifest.version;
 const repositoryURL = "https://github.com/santi020k/auth";
 
 const installCommands = [
   {
-    code: "pnpm add @santi020k/auth-cloudflare better-auth @better-auth/passkey",
+    code: `pnpm add @santi020k/auth-cloudflare@${packageVersion}`,
     label: "pnpm",
     language: "shell",
     value: "pnpm",
   },
   {
-    code: "npm install @santi020k/auth-cloudflare better-auth @better-auth/passkey",
+    code: `npm install @santi020k/auth-cloudflare@${packageVersion}`,
     label: "npm",
     language: "shell",
     value: "npm",
@@ -85,7 +84,7 @@ const boundaries = [
 ---
 
 <BaseLayout page={homePage} structuredData={homeStructuredData}>
-  <section class="hero" aria-labelledby="hero-title">
+  <section class="hero signature-frame" aria-labelledby="hero-title">
     <div class="hero-copy">
       <div class="hero-meta" aria-label="Package status">
         <Badge variant="warning">Experimental public release</Badge>
@@ -100,58 +99,76 @@ const boundaries = [
         cookies, and recovery path.
       </p>
       <div class="hero-actions">
-        <ButtonLink href="#integrate" showArrow>
+        <ButtonLink href="#integrate" variant="unstyled" class="action-primary" showArrow>
           Review the integration
         </ButtonLink>
-        <ButtonLink href={repositoryURL} newTab variant="secondary" showArrow>
+        <ButtonLink href={repositoryURL} newTab variant="unstyled" class="action-secondary" showArrow>
           View the source
-        </ButtonLink>
-        <ButtonLink href="/multi-user" variant="secondary" showArrow>
-          Multi-user guide
         </ButtonLink>
       </div>
       <p class="package-availability" id="package-availability">
-        <strong>Available on npm as experimental 0.x.</strong> The v0.4.0 release prepares the complete split package
-        set for public installation while each product retains its own rollout checks.
+        <strong>Available on npm as experimental 0.x.</strong> Eight focused packages, versioned together. Each product
+        keeps its own rollout checks.{" "}
         <a href={npmPackageURL} target="_blank" rel="noopener noreferrer" aria-describedby="package-availability">
           npm package page
         </a>
       </p>
     </div>
     <aside class="hero-contract" aria-label="Isolation contract">
-      <Card class="boundary-card" glass="strong">
-        <div class="package-card-header">
-          <p class="card-kicker">Reusable policy layer</p>
-          <Badge variant="outline">v{packageVersion}</Badge>
-        </div>
-        <p class="package-name">@santi020k/auth-cloudflare</p>
-        <div class="shared-policy">
-          <span>Shared safely</span>
-          <strong>Email code · passkeys · request boundary · rate limits</strong>
-        </div>
-        <p class="private-heading">Kept inside every consumer</p>
-        <dl class="boundary-list">
-          {boundaries.map(([term, detail]) => (
-            <div>
-              <dt>{term}</dt>
-              <dd>{detail}</dd>
+      <ScrollReveal animation="fade" duration="standard" threshold={0.1}>
+        <Card class="boundary-card" variant="unstyled">
+          <div class="package-card-header">
+            <p class="card-kicker">The isolation contract</p>
+            <Badge variant="outline">v{packageVersion}</Badge>
+          </div>
+          <p class="package-name">@santi020k/auth-cloudflare</p>
+          <div class="shared-policy">
+            <span>Shared safely</span>
+            <strong>Email code · passkeys · request boundary · rate limits</strong>
+          </div>
+          <div class="diagram-junction" aria-hidden="true">
+            <span></span>
+            <span></span>
+          </div>
+          <div class="consumer-pair" role="group" aria-label="Independent consuming applications">
+            <div class="consumer-node">
+              <p class="consumer-label">Application A</p>
+              <strong>Its own identity state</strong>
+              <p>Users · sessions · secrets</p>
             </div>
-          ))}
-        </dl>
-        <div class="contract-footer">
-          <span aria-hidden="true"></span>
-          No cross-application account system
-        </div>
-      </Card>
+            <div class="consumer-node">
+              <p class="consumer-label">Application B</p>
+              <strong>Its own identity state</strong>
+              <p>Users · sessions · secrets</p>
+            </div>
+          </div>
+          <div class="contract-footer">
+            <span aria-hidden="true"></span>
+            No cross-application account system
+          </div>
+        </Card>
+      </ScrollReveal>
     </aside>
   </section>
 
+  <div class="consumer-boundaries" role="group" aria-label="Kept inside every consumer">
+    <p class="card-kicker">Kept inside every consumer</p>
+    <dl class="boundary-list">
+      {boundaries.map(([term, detail]) => (
+        <div>
+          <dt>{term}</dt>
+          <dd>{detail}</dd>
+        </div>
+      ))}
+    </dl>
+  </div>
+
   <section class="section" id="architecture" aria-labelledby="architecture-title">
-    <div class="section-heading">
-      <p>Architecture</p>
-      <h2 id="architecture-title">One policy package, isolated applications</h2>
+    <ScrollReveal class="section-heading" animation="fade" duration="standard">
+      <p>01 / Architecture</p>
+      <h2 id="architecture-title">Shared code. Separate worlds.</h2>
       <p>The reusable layer stays deliberately narrow. Product authorization and operational recovery remain local.</p>
-    </div>
+    </ScrollReveal>
     <ol class="flow" aria-label="Authentication request flow">
       <li>
         <span>01</span>
@@ -177,42 +194,42 @@ const boundaries = [
   </section>
 
   <section class="section security-grid" id="security" aria-labelledby="security-title">
-    <div class="section-heading">
-      <p>Security posture</p>
+    <ScrollReveal class="section-heading" animation="fade" duration="standard">
+      <p>02 / Security posture</p>
       <h2 id="security-title">Secure defaults that remain visible</h2>
       <p>Controls are explicit in code and tests so a consumer can review the boundary before adopting it.</p>
-    </div>
+    </ScrollReveal>
     <div class="feature-grid">
-      <Card as="article">
-        <p class="feature-index">A</p>
+      <article>
+        <p class="feature-index">01</p>
         <h3>Private email discovery</h3>
         <p>Unknown addresses receive the same success-shaped response without code delivery or database persistence.</p>
-      </Card>
-      <Card as="article">
-        <p class="feature-index">B</p>
+      </article>
+      <article>
+        <p class="feature-index">02</p>
         <h3>Phishing-resistant passkeys</h3>
         <p>Discoverable credentials and user verification are required for the exact application hostname.</p>
-      </Card>
-      <Card as="article">
-        <p class="feature-index">C</p>
+      </article>
+      <article>
+        <p class="feature-index">03</p>
         <h3>Durable rate limits</h3>
         <p>Limits are persisted in D1 instead of disappearing whenever a Worker isolate is recycled.</p>
-      </Card>
-      <Card as="article">
-        <p class="feature-index">D</p>
+      </article>
+      <article>
+        <p class="feature-index">04</p>
         <h3>Production transport</h3>
         <p>Non-local origins require HTTPS and secure cookies. Unsafe requests require an exact Origin match.</p>
-      </Card>
+      </article>
     </div>
   </section>
 
   <section class="section code-section" id="integrate" aria-labelledby="integrate-title">
     <div class="section-heading">
-      <p>Integration</p>
+      <p>03 / Integration</p>
       <h2 id="integrate-title">Small API, deliberate cutover</h2>
       <p>
-        The compatibility package is public. Version 0.4.0 prepares the client, Hono, machine, migration, email,
-        recovery, and testing packages for their first coordinated public release.
+        Start with the server policy, then add the client, Hono, machine, migration, email, recovery, or testing
+        packages your application needs. Pin every Auth package to the same version.
       </p>
       <a class="section-link" href={npmPackageURL} target="_blank" rel="noopener noreferrer">
         Check npm publication status
@@ -220,12 +237,13 @@ const boundaries = [
     </div>
     <div class="code-grid">
       <div>
-        <h3>Install the pinned protocol packages</h3>
+        <h3>Install the server policy</h3>
         <CodeTabs
           ariaLabel="Package installation commands"
           items={installCommands}
           storageKey="auth-install-package-manager"
           theme="lumen"
+          wrap={false}
         />
       </div>
       <div>
@@ -238,16 +256,19 @@ const boundaries = [
         />
       </div>
     </div>
+    <ButtonLink href="/packages" variant="unstyled" class="action-secondary" showArrow>
+      Explore all eight packages
+    </ButtonLink>
   </section>
 
   <section class="section" id="readiness" aria-labelledby="readiness-title">
     <div class="section-heading">
-      <p>Release discipline</p>
+      <p>04 / Release discipline</p>
       <h2 id="readiness-title">Production is a verified state, not a label</h2>
-      <p>The repository can prove package behavior now. Publication still waits for consumer-origin evidence.</p>
+      <p>Repository checks prove the shared layer. Each application proves its own migration and final origin.</p>
     </div>
     <div class="readiness-grid">
-      <Card as="article" variant="muted">
+      <Card as="article" variant="unstyled">
         <Badge variant="success">Automated now</Badge>
         <h3>Repository gates</h3>
         <ul>
@@ -257,11 +278,11 @@ const boundaries = [
           <li>Release-branch npm OIDC automation with immutable version tags and GitHub Releases</li>
         </ul>
       </Card>
-      <Card as="article" variant="muted">
-        <Badge variant="warning">Required before publish</Badge>
+      <Card as="article" variant="unstyled">
+        <Badge variant="warning">Required before product cutover</Badge>
         <h3>Consumer evidence</h3>
         <ul>
-          <li>Separate additive migrations in PostLens Planner and Observatory</li>
+          <li>An additive migration, compatibility window, and rollback path owned by each application</li>
           <li>Email delivery and recovery rehearsal without exposing codes</li>
           <li>Passkey registration and sign-in on each final HTTPS origin</li>
         </ul>
@@ -272,9 +293,9 @@ const boundaries = [
   <section class="closing" aria-labelledby="closing-title">
     <div>
       <p>Designed for controlled adoption</p>
-      <h2 id="closing-title">Make the shared part dependable—and the private parts unmistakable.</h2>
+      <h2 id="closing-title">Your product. Your identities. One dependable foundation.</h2>
     </div>
-    <ButtonLink href="#integrate" variant="secondary" showArrow>
+    <ButtonLink href="/multi-user#migration" variant="unstyled" class="action-primary" showArrow>
       Start with the checklist
     </ButtonLink>
   </section>

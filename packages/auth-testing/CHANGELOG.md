@@ -1,5 +1,17 @@
 # @santi020k/auth-testing
 
+## 0.7.0
+
+### Patch Changes
+
+- e97cb97: Refresh authentication and Cloudflare dependencies while preserving application-owned identity, cookie, migration,
+  and recovery boundaries. Adopt Lumen 5 for documentation navigation, reading tools, themes, and optional motion.
+
+  Keep the existing Node.js runtime range and TypeScript 5.9 toolchain. This update performs no consumer database or
+  secret migration; applications must continue to verify email delivery and passkeys on their own origins.
+
+- @santi020k/auth-migrations@0.7.0
+
 ## 0.6.0
 
 ### Patch Changes

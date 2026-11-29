@@ -1,4 +1,10 @@
-# santi020k auth
+<p align="center">
+  <img src="apps/website/public/favicon.svg" alt="santi020k auth" width="88">
+</p>
+
+<h1 align="center">santi020k auth</h1>
+
+<p align="center">Reusable authentication with application-owned identities and security boundaries.</p>
 
 Reusable authentication policy for Santiago-owned applications. The first adapter is
 `@santi020k/auth-cloudflare`, an email-code and passkey implementation for Hono applications on Cloudflare Workers and
@@ -10,16 +16,26 @@ This repository owns authentication protocol policy and reusable integration cod
 identity data, reviewed D1 migration, secret, cookies, passkeys, relying-party ID, email provider and sender configuration,
 recovery process, and deployment.
 
+<p align="center">
+  <a href="#packages">Packages</a>
+  ·
+  <a href="packages/auth-cloudflare/README.md">Integration</a>
+  ·
+  <a href="#develop">Development</a>
+</p>
+
 ## Packages
 
-- `@santi020k/auth-cloudflare`: Better Auth server policy for Cloudflare Workers and D1.
-- `@santi020k/auth-client`: typed email OTP and passkey browser client.
-- `@santi020k/auth-hono`: Hono route, session-resolution, and authentication middleware adapters.
-- `@santi020k/auth-machine`: scoped, hashed bearer credentials for non-interactive MCP and API clients.
-- `@santi020k/auth-migrations`: reviewed default and prefix-isolated D1 migration generation.
-- `@santi020k/auth-email-resend`: redacted Resend delivery with English and Spanish code templates.
-- `@santi020k/auth-recovery`: subject-scoped, peppered one-time recovery-code issuance and consumption primitives.
-- `@santi020k/auth-testing`: isolated Miniflare D1 fixtures and auth request helpers.
+| Package                                                                | Responsibility                                                                       |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [`@santi020k/auth-cloudflare`](packages/auth-cloudflare/README.md)     | Better Auth server policy for Cloudflare Workers and D1.                             |
+| [`@santi020k/auth-client`](packages/auth-client/README.md)             | Typed email OTP and passkey browser client.                                          |
+| [`@santi020k/auth-hono`](packages/auth-hono/README.md)                 | Hono route, session-resolution, and authentication middleware adapters.              |
+| [`@santi020k/auth-machine`](packages/auth-machine/README.md)           | scoped, hashed bearer credentials for non-interactive MCP and API clients.           |
+| [`@santi020k/auth-migrations`](packages/auth-migrations/README.md)     | reviewed default and prefix-isolated D1 migration generation.                        |
+| [`@santi020k/auth-email-resend`](packages/auth-email-resend/README.md) | redacted Resend delivery with English and Spanish code templates.                    |
+| [`@santi020k/auth-recovery`](packages/auth-recovery/README.md)         | subject-scoped, peppered one-time recovery-code issuance and consumption primitives. |
+| [`@santi020k/auth-testing`](packages/auth-testing/README.md)           | isolated Miniflare D1 fixtures and auth request helpers.                             |
 
 All eight packages were published together in the v0.4.0 public release. The existing `@santi020k/auth-cloudflare`
 contract and its compatibility subpaths remain supported. Sharing a package never creates a shared account system.
@@ -40,7 +56,7 @@ replace an existing login system until its own migration, compatibility, recover
 
 - Website: [auth.santi020k.com](https://auth.santi020k.com)
 - Source: [github.com/santi020k/auth](https://github.com/santi020k/auth)
-- npm: all eight fixed-group packages listed above are published at v0.4.0.
+- npm: all eight fixed-group packages listed above are published as experimental 0.x releases.
 - Split-package status: initial publication completed through the v0.4.0 GitHub Actions release.
 
 ## Develop
@@ -62,7 +78,8 @@ Run the documentation website separately:
 pnpm dev:website
 ```
 
-Open `http://127.0.0.1:4393`.
+Open `http://127.0.0.1:4393`. The [documentation design guide](docs/design-guide.md) defines the forest-green visual
+system, Lumen 5 components, responsive navigation, themes, and reduced-motion behavior.
 
 Before integrating a real application, copy and review the schema migration, configure a unique `AUTH_SECRET`, cookie
 prefix, origin, and either `OWNER_EMAIL` or an application-owned member lookup, then connect a real transactional email
@@ -85,8 +102,8 @@ pnpm verify
 
 `pnpm verify` checks formatting, Santiago-owned ESLint policy, spelling, unused code, builds, strict types, unit and D1
 integration tests, desktop and mobile website E2E/accessibility behavior, package exports, and production dependency
-advisories. The website build also generates its deterministic social card with `@santi020k/og`; verification checks
-that image for freshness and audits the built canonical, robots, Open Graph, X, structured-data, sitemap, and asset
+advisories. The website build also generates deterministic route-specific social cards with `@santi020k/og`; verification checks
+the images for freshness and audits the built canonical, robots, Open Graph, X, structured-data, sitemap, and asset
 contracts. CI uses [affected application checks](docs/affected-ci.md) for ordinary app-only pull requests and the
 complete gate for package changes and releases. CodeQL and dependency review are ready to activate when the repository is
 public or its GitHub plan supports Advanced Security for private repositories.
@@ -115,3 +132,16 @@ immutable version tags, and initial-release requirements.
 Report vulnerabilities through the private process in [SECURITY.md](SECURITY.md), not a public issue.
 
 Copyright 2026 [Santiago Molina](https://santi020k.com). Licensed under MIT.
+
+## Find your next step
+
+| Resource                                                           | Use it for                                      |
+| ------------------------------------------------------------------ | ----------------------------------------------- |
+| [`@santi020k/auth-cloudflare`](packages/auth-cloudflare/README.md) | Focused installation and usage reference.       |
+| [Documentation](docs)                                              | Project reference and operating guides.         |
+| [Repository guide](AGENTS.md)                                      | Architecture, conventions, and required checks. |
+
+## License
+
+MIT. See [LICENSE](LICENSE). Publication status and consumer verification gates
+remain separate from the source license.

@@ -1,6 +1,46 @@
 {
-  "generatorVersion": "1.1.1",
+  "generatorVersion": "1.2.2",
   "routes": {
+    "/packages": {
+      "alt": "santi020k auth — reusable authentication package responsibilities",
+      "description": "Choose and operate authentication packages for browser, server, machine, migration, recovery, email, and testing boundaries.",
+      "images": [
+        {
+          "format": "webp",
+          "height": 630,
+          "output": "packages.webp",
+          "primary": true,
+          "url": "/og/packages.webp?v=8fdab0ea6be8",
+          "version": "8fdab0ea6be8",
+          "width": 1200
+        }
+      ],
+      "pathname": "/packages",
+      "schemaTypes": [
+        "WebPage"
+      ],
+      "title": "Package guide"
+    },
+    "/multi-user": {
+      "alt": "santi020k auth — reusable authentication policy with isolated identity state",
+      "description": "Authenticate multiple consumer-approved accounts without sharing identities, roles, sessions, or databases between applications.",
+      "images": [
+        {
+          "format": "webp",
+          "height": 630,
+          "output": "multi-user.webp",
+          "primary": true,
+          "url": "/og/multi-user.webp?v=21a5fe941a75",
+          "version": "21a5fe941a75",
+          "width": 1200
+        }
+      ],
+      "pathname": "/multi-user",
+      "schemaTypes": [
+        "WebPage"
+      ],
+      "title": "Multi-user authentication"
+    },
     "/": {
       "alt": "santi020k auth — reusable authentication policy with isolated identity state",
       "description": "Email-code and passkey authentication policy for isolated Hono applications running on Cloudflare Workers and D1.",
@@ -10,7 +50,8 @@
           "height": 630,
           "output": "home.webp",
           "primary": true,
-          "url": "/og/home.webp",
+          "url": "/og/home.webp?v=2f6f72bb463a",
+          "version": "2f6f72bb463a",
           "width": 1200
         }
       ],

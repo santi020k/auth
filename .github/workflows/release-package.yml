@@ -13,6 +13,7 @@ on:
         default: false
 
 permissions:
+  actions: read
   contents: write
   id-token: write
 
@@ -35,7 +36,7 @@ jobs:
         )
       }}
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 60
     environment: production
     steps:
       - name: Check out merged main
@@ -46,7 +47,7 @@ jobs:
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.merge_commit_sha || github.sha }}
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
           version: 12.6.0
 
@@ -57,12 +58,32 @@ jobs:
           registry-url: https://registry.npmjs.org
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @santi020k/auth-website exec playwright install --with-deps chromium
-      - run: pnpm verify
+
+      # The complete gate is skipped only when the CI workflow positively reports a completed,
+      # successful full run for exactly this commit. An unfinished, failed, missing, or unreadable
+      # result, and every bootstrap publication, runs the complete gate here instead.
+      - name: Check whether CI already validated this exact commit
+        id: ci
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.bootstrap_missing_packages) }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/release/ci-status.mjs
+
+      - name: Install the browser for the complete gate
+        if: ${{ steps.ci.outputs.trusted != 'true' }}
+        run: pnpm --filter @santi020k/auth-website exec playwright install --with-deps chromium
+
+      - name: Run the complete gate
+        if: ${{ steps.ci.outputs.trusted != 'true' }}
+        run: pnpm verify
+
+      - name: Build packages and check release metadata
+        if: ${{ steps.ci.outputs.trusted == 'true' }}
+        run: pnpm --filter './packages/*' run build && pnpm run check:release
 
       - name: Load one-time npm bootstrap credential from Infisical
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.bootstrap_missing_packages }}
-        uses: Infisical/secrets-action@77ab1f4ccd183a543cb5b42435fbd181189f4995 # v1.0.16
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
         with:
           method: oidc
           identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
@@ -70,7 +91,7 @@ jobs:
           env-slug: prod
           secret-path: /github/release-package
 
-      - name: Validate, publish, verify, and tag every package in dependency order
+      - name: Validate, publish in dependency order, verify, and tag every package
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

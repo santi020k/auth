@@ -1,3 +1,4 @@
+import type { D1Database } from "@cloudflare/workers-types";
 import { createMultiUserAuth, type MultiUserAuthInstance, normalizeOwnerEmail } from "@santi020k/auth-cloudflare";
 import { createHonoAuthHandler, createRequireHonoMachineAuth } from "@santi020k/auth-hono";
 import { type Context, Hono } from "hono";

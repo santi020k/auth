@@ -42,6 +42,8 @@ revocation, emergency-lockout, and rate-limit pruning methods. Their `resolveSes
 - Only the configured owner or identities approved by the consumer may create or update an identity.
 - Unauthorized email-code requests receive the same success-shaped response without sending mail.
 - Unsafe requests require the exact configured browser `Origin` header.
+- Native clients are opt-in (`nativeClients: true`). They may only request and verify email codes and sign out, must
+  omit `Origin`, must send `X-Santi-Auth-Client: native`, and receive a signed bearer token instead of a cookie.
 - Passkeys require discoverable credentials and user verification.
 - Optional social providers use the same consumer email-admission policy; provider credentials remain consumer-owned.
 - Optional Cloudflare Turnstile protection defaults to the email-code request endpoint.
@@ -165,3 +167,39 @@ client IPs, and request bodies.
 Resolved identities include `authenticatedAt` and `expiresAt` ISO timestamps. Use `isRecentAuthentication` or the Hono
 recent-authentication middleware for sensitive actions. The application still chooses the step-up method and owns the
 authorization decision.
+
+## Native clients
+
+Set `nativeClients: true` to let iOS, Android, or desktop apps sign in with email codes. Native apps send no `Origin`
+header and cannot rely on cookies, so the package admits a request as native only when all of these hold:
+
+- the consumer opted in with `nativeClients: true`;
+- the request carries no `Origin` header (browsers always send one on unsafe requests);
+- the request sends `X-Santi-Auth-Client: native` (`NATIVE_AUTH_CLIENT_HEADER`). A hostile web page cannot add this
+  header cross-origin, because the preflight only allows `Content-Type`.
+
+Native requests may only call `POST /email-otp/send-verification-otp`, `POST /sign-in/email-otp`, `POST /sign-out`,
+and `GET /get-session`; any other auth route answers 403. Requests that are not native lose their `Authorization`
+header before Better Auth sees them, so a bearer token cannot reach passkeys, session inventory, revocation, or profile
+routes even when paired with a copied `Origin` header. Turnstile cannot be combined with native clients, because a
+native app cannot produce a browser challenge token; configuring both throws `auth_turnstile_native_clients_unsupported`.
+
+A successful native sign-in returns the signed session token in the `set-auth-token` response header
+(`NATIVE_AUTH_TOKEN_HEADER`) and no `Set-Cookie`. The app stores it in platform secure storage and sends
+`Authorization: Bearer <token>` on later requests; `resolveSession` and the Hono middleware accept it for the
+consumer's own API routes. Unsigned tokens,
+including the raw `token` field in the sign-in body, are rejected. Browser responses never expose `set-auth-token`.
+
+```ts
+const auth = createMultiUserAuth({
+  appName: "Example family app",
+  baseURL: "https://api.example.com",
+  browserOrigin: "https://app.example.com",
+  cookiePrefix: "example",
+  nativeClients: true,
+  // ...database, secret, authorizeEmail, sendVerificationOTP, waitUntil
+});
+```
+
+Use `createNativeAuthClient` from `@santi020k/auth-client/native` in the app; it sends the header, keeps the token in
+the store you provide, and never puts it in application state.

@@ -31,7 +31,7 @@
     "lint:code": "eslint . --no-warn-ignored --max-warnings=0",
     "lint:spell": "cspell \"**\" --gitignore --cache --show-suggestions --show-context",
     "lint:unused": "knip",
-    "pre-commit": "lint-staged",
+    "pre-commit": "lint-staged --hide-unstaged",
     "pre-push": "pnpm run verify",
     "pilot:pack": "node scripts/release/pilot-pack.mjs",
     "release:version": "changeset version && pnpm install --lockfile-only",
@@ -52,7 +52,6 @@
     "@arethetypeswrong/cli": "catalog:",
     "@changesets/cli": "catalog:",
     "@santi020k/commitprompt": "catalog:",
-    "@santi020k/astro-doctor": "catalog:",
     "@santi020k/eslint-config-astro": "catalog:",
     "@santi020k/eslint-config-basic": "catalog:",
     "@santi020k/eslint-config-extensions": "catalog:",
@@ -68,7 +67,8 @@
     "lint-staged": "catalog:",
     "prettier": "catalog:",
     "prettier-plugin-astro": "catalog:",
-    "publint": "catalog:"
+    "publint": "catalog:",
+    "typescript": "catalog:"
   },
   "lint-staged": {
     "*.{astro,css,html,js,json,jsonc,md,mjs,ts,yaml,yml}": [

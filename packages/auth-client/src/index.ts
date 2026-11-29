@@ -2,27 +2,28 @@ import { passkeyClient } from "@better-auth/passkey/client";
 import { type AuthClient, createAuthClient } from "better-auth/client";
 import { emailOTPClient } from "better-auth/client/plugins";
 
-export interface AuthClientOptions {
-  basePath?: `/${string}`;
-  baseURL: string;
-}
+import {
+  type AuthClientOptions,
+  type AuthClientResult,
+  type AuthClientSessionIdentity,
+  isoDate,
+  isRecord,
+  normalizeAuthClientError,
+  normalizeBasePath,
+  normalizeBaseURL,
+  nullableString,
+  parseSessionIdentity,
+  requiredString,
+} from "./shared.js";
 
-export interface AuthClientFailure {
-  code: string;
-  message: string;
-  status: number | null;
-}
-
-export type AuthClientResult<T> =
-  { data: T; error: null; ok: true } | { data: null; error: AuthClientFailure; ok: false };
-
-export interface AuthClientSessionIdentity {
-  authenticatedAt: string;
-  email: string;
-  expiresAt: string;
-  sessionId: string;
-  userId: string;
-}
+export type {
+  AuthClientErrorDiagnostic,
+  AuthClientFailure,
+  AuthClientOptions,
+  AuthClientResult,
+  AuthClientSessionIdentity,
+} from "./shared.js";
+export { normalizeAuthClientError } from "./shared.js";
 
 export interface AuthClientSessionSummary {
   createdAt: string;
@@ -95,78 +96,6 @@ interface SantiAuthClientConfiguration {
 
 export type SantiAuthClient = AuthClient<SantiAuthClientConfiguration>;
 
-function normalizeBasePath(value: string | undefined): `/${string}` {
-  const path = value ?? "/api/auth";
-  if (!path.startsWith("/") || path.endsWith("/") || path.includes("//")) {
-    throw new Error("auth_client_base_path_invalid");
-  }
-  return path as `/${string}`;
-}
-
-function normalizeBaseURL(value: string): string {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new Error("auth_client_base_url_invalid");
-  }
-  if (url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
-    throw new Error("auth_client_base_url_invalid");
-  }
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname))) {
-    throw new Error("auth_client_base_url_invalid");
-  }
-  return url.origin;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function normalizedErrorCode(value: string): string {
-  const sanitized = value
-    .slice(0, 256)
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/gu, "_");
-  const start = sanitized.startsWith("_") ? 1 : 0;
-  const end = sanitized.endsWith("_") ? sanitized.length - 1 : sanitized.length;
-  const code = sanitized.slice(start, Math.max(start, end));
-  return code || "auth_request_failed";
-}
-
-const DEFAULT_FAILURE_MESSAGE = "Authentication request failed";
-
-function nestedError(value: unknown): unknown {
-  if (!isRecord(value)) return value;
-  return value.error ?? value;
-}
-
-function recordErrorCode(value: Record<string, unknown>): string {
-  if (typeof value.code === "string") return value.code;
-  if (typeof value.statusText === "string") return value.statusText;
-  return "auth_request_failed";
-}
-
-/** Converts thrown values and Better Fetch error payloads into one UI-safe error contract. */
-export function normalizeAuthClientError(value: unknown): AuthClientFailure {
-  const source = nestedError(value);
-  if (isRecord(source)) {
-    const status = typeof source.status === "number" && Number.isFinite(source.status) ? source.status : null;
-    const message =
-      typeof source.message === "string" && source.message.trim() ? source.message : DEFAULT_FAILURE_MESSAGE;
-    return { code: normalizedErrorCode(recordErrorCode(source)), message, status };
-  }
-  if (source instanceof Error) {
-    return {
-      code: source.name === "AbortError" ? "request_cancelled" : "auth_request_failed",
-      message: source.message || DEFAULT_FAILURE_MESSAGE,
-      status: null,
-    };
-  }
-  return { code: "auth_request_failed", message: DEFAULT_FAILURE_MESSAGE, status: null };
-}
-
 type LocatedError = { found: false } | { found: true; value: unknown };
 
 function responseError(value: unknown): LocatedError {
@@ -222,36 +151,6 @@ async function runSocialFlow(operation: () => Promise<unknown>): Promise<AuthCli
   }
 }
 
-function requiredString(record: Record<string, unknown>, key: string): string | null {
-  const value = record[key];
-  return typeof value === "string" && value ? value : null;
-}
-
-function nullableString(record: Record<string, unknown>, key: string): string | null {
-  const value = record[key];
-  return typeof value === "string" ? value : null;
-}
-
-function isoDate(value: unknown): string | null {
-  let date: Date;
-  if (value instanceof Date) date = value;
-  else if (typeof value === "number" || typeof value === "string") date = new Date(value);
-  else return null;
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
-
-function parseSessionIdentity(value: unknown): AuthClientSessionIdentity | null | undefined {
-  if (value === null) return null;
-  if (!isRecord(value) || !isRecord(value.session) || !isRecord(value.user)) return undefined;
-  const email = requiredString(value.user, "email");
-  const sessionId = requiredString(value.session, "id");
-  const userId = requiredString(value.user, "id");
-  const authenticatedAt = isoDate(value.session.createdAt);
-  const expiresAt = isoDate(value.session.expiresAt);
-  if (!email || !sessionId || !userId || !authenticatedAt || !expiresAt) return undefined;
-  return { authenticatedAt, email, expiresAt, sessionId, userId };
-}
-
 async function runPasskeySignIn(
   raw: SantiAuthClient,
   options: SignInWithPasskeyOptions | undefined,
@@ -287,6 +186,7 @@ async function runPasskeySignIn(
     data: null,
     error: {
       code: "auth_session_not_created",
+      diagnostic: null,
       message: "Passkey verification did not create a session",
       status: 401,
     },
@@ -455,6 +355,7 @@ export function createSantiAuthHelpers(options: AuthClientOptions): SantiAuthHel
           data: null,
           error: {
             code: "auth_session_not_loaded",
+            diagnostic: null,
             message: "Load the session inventory before revoking a session",
             status: null,
           },

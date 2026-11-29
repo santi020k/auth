@@ -2,12 +2,14 @@
 import "@santi020k/lumen-astro/styles.css";
 import "../styles/global.css";
 
+import { Icon, ScrollProgress, SkipLink } from "@santi020k/lumen-astro";
 import UIPrimitives from "@santi020k/lumen-astro/runtime";
 import MetadataHead from "@santi020k/og/astro/head";
 import type { PageMetadata } from "@santi020k/og/metadata";
 import { type JsonLdDocument, serializeJsonLd } from "@santi020k/og/schema";
 
-import LogoMark from "../assets/logo-mark.svg";
+import routeManifest from "../../public/og/manifest.json";
+import SiteHeader from "../components/SiteHeader.astro";
 import { authSite } from "../lib/seo";
 
 interface Props {
@@ -16,6 +18,13 @@ interface Props {
 }
 
 const { page, structuredData } = Astro.props;
+const generatedImage = Object.values(routeManifest.routes)
+  .find((route) => route.pathname.replace(/\/$/u, "") === page.pathname.replace(/\/$/u, ""))
+  ?.images.find((image) => image.primary);
+const metadataPage =
+  generatedImage?.url && page.image
+    ? { ...page, image: { ...page.image, url: new URL(generatedImage.url, authSite.options.siteUrl).href } }
+    : page;
 ---
 
 <!doctype html>
@@ -23,51 +32,63 @@ const { page, structuredData } = Astro.props;
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <MetadataHead page={page} site={authSite.options} noindexPolicy="minimal" />
+    <!-- Declare navigation participation before the external stylesheet is loaded. -->
+    <style is:inline>
+      @view-transition {
+        navigation: auto;
+      }
+    </style>
+    <script is:inline>
+      let theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      try {
+        const storedTheme = localStorage.getItem("auth-theme");
+        if (storedTheme === "light" || storedTheme === "dark") theme = storedTheme;
+      } catch {
+        // Keep the system preference when storage is unavailable.
+      }
+      document.documentElement.dataset.theme = theme;
+    </script>
+    <MetadataHead page={metadataPage} site={authSite.options} noindexPolicy="minimal" />
     <meta name="application-name" content="santi020k auth" />
-    <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#173e30" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f4f5ef" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141c18" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/favicon.svg" sizes="any" type="image/svg+xml" />
     <link rel="mask-icon" href="/mask-icon.svg" color="#1d4f3b" />
     <link rel="manifest" href="/site.webmanifest" />
     {structuredData && <script type="application/ld+json" set:html={serializeJsonLd(structuredData)}></script>}
   </head>
   <body>
-    <a class="skip-link" href="#main-content">
-      Skip to content
-    </a>
+    <SkipLink href="#main-content">Skip to content</SkipLink>
     <UIPrimitives />
-    <header class="site-header">
-      <a class="brand" href="/" aria-label="santi020k auth home">
-        <LogoMark width="36" height="36" aria-hidden="true" />
-        <span>
-          <strong>auth</strong>
-          <small>by santi020k</small>
-        </span>
-      </a>
-      <nav aria-label="Primary navigation">
-        <a href="/multi-user">Multi-user</a>
-        <a href="/#architecture">Architecture</a>
-        <a href="/#security">Security</a>
-        <a href="/packages">Packages</a>
-        <a href="/#integrate">Integrate</a>
-        <a href="/#readiness">Readiness</a>
-        <a href="https://github.com/santi020k/auth" target="_blank" rel="noopener noreferrer">
-          Source
-        </a>
-      </nav>
-    </header>
-    <main id="main-content">
+    <ScrollProgress aria-label="Reading progress" class="reading-progress" />
+    <SiteHeader />
+    <main id="main-content" tabindex="-1">
       <slot />
     </main>
     <footer class="site-footer">
-      <p>Reusable authentication policy. Separate identity state for every application.</p>
-      <p>
-        Built by{" "}
-        <a href="https://santi020k.com" target="_blank" rel="noopener noreferrer">
-          Santiago Molina
+      <div class="footer-statement">
+        <a href="/" class="footer-brand" aria-label="Auth home">
+          auth<span>.</span>
         </a>
-        .
+        <p>
+          Shared code.
+          <br />
+          Separate identities.
+        </p>
+      </div>
+      <nav aria-label="Footer navigation">
+        <a href="/packages">Package guide</a>
+        <a href="/multi-user">Multi-user guide</a>
+        <a href="https://github.com/santi020k/auth" target="_blank" rel="noopener noreferrer">
+          Source <Icon name="arrow-up-right" />
+        </a>
+      </nav>
+      <p class="footer-credit">
+        An independent project by{" "}
+        <a href="https://santi020k.com" target="_blank" rel="noopener noreferrer">
+          Santiago Molina <Icon name="arrow-up-right" />
+        </a>
       </p>
     </footer>
   </body>

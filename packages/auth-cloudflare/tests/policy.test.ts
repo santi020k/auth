@@ -33,6 +33,7 @@ void describe("owner auth policy", () => {
       baseURL: "https://planner.example.com",
       cookiePrefix: "example-owner",
       emailOtpRateLimit: { max: 3, window: 600 },
+      nativeClients: false,
       origin: "https://planner.example.com",
       ownerEmail: "owner@example.com",
       relyingPartyId: "planner.example.com",
@@ -65,6 +66,7 @@ void describe("owner auth policy", () => {
       baseURL: "https://api.observatory.example.com",
       cookiePrefix: "example-owner",
       emailOtpRateLimit: { max: 3, window: 600 },
+      nativeClients: false,
       origin: "https://observatory.example.com",
       ownerEmail: "owner@example.com",
       relyingPartyId: "observatory.example.com",
@@ -112,7 +114,9 @@ void describe("owner auth policy", () => {
   void it("retains v0.3 origin, secret-rotation, and OTP-rate-limit options", () => {
     const policy = resolveOwnerAuthPolicy({
       appName: "Legacy-compatible owner workspace",
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- v0.3 compatibility coverage; remove with the alias.
       applicationOrigin: "https://planner.example.com",
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- v0.3 compatibility coverage; remove with the alias.
       authServerURL: "https://api.planner.example.com",
       cookiePrefix: "legacy-owner",
       emailOtpRateLimit: { max: 4, window: 300 },

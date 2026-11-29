@@ -90,8 +90,15 @@ Release, or public artifact.
 ## Automated releases
 
 After the trusted publishers exist, merging an exact `release/v<semver>` pull request runs `Release packages`. The
-workflow re-runs the complete repository gate (`pnpm verify`, which includes `check:release`'s metadata, Changesets
-coherence, and pack validation for all eight packages), then runs `node scripts/release/publish.mjs`, which:
+workflow requires the complete repository gate (`pnpm verify`, which includes `check:release`'s metadata, Changesets
+coherence, and pack validation for all eight packages) for the exact commit being released. It asks GitHub whether the
+newest full `CI` run (`push` or `workflow_dispatch`, never an affected pull-request run) for that commit SHA completed
+successfully. Only that positive result lets the release rebuild the packages and rerun `check:release` instead of the
+whole gate; an unfinished, failed, missing, or unreadable CI result, and every bootstrap publication, runs
+`pnpm verify` in the release job. CI and the release start together on a merge, so the first run normally still
+validates itself; recovery reruns of an already validated commit reuse the CI result.
+
+The workflow then runs `node scripts/release/publish.mjs`, which:
 
 1. Re-validates every package's metadata and refuses to continue if any package is still private or the fixed group
    has drifted.
@@ -99,10 +106,15 @@ coherence, and pack validation for all eight packages), then runs `node scripts/
    npm registry — **before publishing anything**. If any package hasn't completed its Actions-only bootstrap yet, an
    already-published version's integrity doesn't match the commit being released, or registry state cannot be read
    reliably, the whole run fails before a single package is published.
-3. Publishes each pre-validated tarball through npm OIDC, strictly in dependency order, and verifies the registry
-   version after each publish. npm does not provide an atomic multi-package transaction: a registry or network failure
-   can still interrupt the run after an earlier package publishes. The workflow is deliberately resumable; rerun the
-   same merged commit so matching packages are skipped and the remaining packages continue.
+3. Publishes each pre-validated tarball through npm OIDC, strictly in dependency order, then verifies every published
+   version concurrently. Verification reads each version manifest directly from the registry without credentials and
+   passes only when the version and tarball integrity match the packed artifact. It retries with a short exponential
+   backoff (2 seconds, doubling to a 15-second cap) for up to 15 minutes; an integrity mismatch fails immediately.
+   The direct read avoids the five-minute package-document cache that made `npm view` report the pre-publish state. npm does
+   not provide an atomic multi-package transaction: a registry or network failure can still interrupt the run after
+   an earlier package publishes. Versions published before a failure are still verified. The workflow is
+   deliberately resumable; rerun the same merged commit so matching packages are skipped and the remaining packages
+   continue.
 4. Creates immutable tags: one shared `v<semver>` repository tag, plus one `<package>@<semver>` tag per package.
    Tagging is idempotent (safe to rerun) but refuses to move a tag that already points at a different commit.
 5. Creates the GitHub Release from the merged `main` commit once all tags exist.
@@ -159,3 +171,25 @@ Reviewed upstream migration notes require no API or D1 schema migration for this
 explicit origin and relying-party ID, and the repository does not enable OAuth-provider, identity provisioning, or wildcard-origin
 flows. Existing OTP, session, origin, D1, and rendered passkey tests remain required. Consumers still own their
 databases and must validate their own real-origin login before adopting the release.
+
+## Native clients and Lumen 5 (v0.7.0)
+
+This minor release adds opt-in native email OTP clients and ports the pending documentation redesign.
+
+- `@santi020k/auth-cloudflare` accepts `nativeClients: true`. Requests without an `Origin` header that send
+  `X-Santi-Auth-Client: native` may request a code, sign in, and sign out; their session is a signed bearer token in
+  `set-auth-token`; they may also read `GET /get-session`. Every other auth route rejects native requests, and
+  non-native requests lose any `Authorization` header, so passkeys and session management stay browser-only.
+  Turnstile and native clients cannot be combined. The default is
+  unchanged, so existing consumers need no code or schema change.
+- `@santi020k/auth-client/native` is a new dependency-free subpath for React Native and Expo. The browser entry is
+  unchanged apart from moving runtime-neutral helpers into an internal module.
+- `AuthClientFailure` now always carries `diagnostic` (`null` when there is no technical cause). Code that constructs
+  failures by hand must add it; render only `message` in product UI.
+- Quality is pinned to 2.1.0 locally and in CI. The website moves to Lumen 5 with refreshed lint and site tooling.
+
+No D1 migration, secret rotation, or cookie change is required. Native support stays off until a consumer opts in, so
+the rollback is to release a new version with the change reverted; consumers that enabled native clients must turn the
+option off first, after which existing bearer tokens stop being accepted and native users sign in again. Their session
+rows remain until expiry but are unreachable without a cookie; call `revokeAllSessions(userId)` or prune them if the
+consumer wants them removed immediately.

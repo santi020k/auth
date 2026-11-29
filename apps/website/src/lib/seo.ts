@@ -6,7 +6,7 @@ export const siteDescription =
 const multiUserDescription =
   "Authenticate multiple consumer-approved accounts without sharing identities, roles, sessions, or databases between applications.";
 const packagesDescription =
-  "Choose and operate the v0.4 authentication packages for browser, server, machine, migration, recovery, email, and testing boundaries.";
+  "Choose and operate authentication packages for browser, server, machine, migration, recovery, email, and testing boundaries.";
 
 export const authSite = defineSite({
   defaults: {
@@ -55,7 +55,7 @@ export const multiUserPage = authSite.page({
   image: {
     alt: "santi020k auth — reusable authentication policy with isolated identity state",
     height: 630,
-    output: "home.webp",
+    output: "multi-user.webp",
     width: 1200,
   },
   pathname: "/multi-user",
@@ -68,7 +68,7 @@ export const packagesPage = authSite.page({
   image: {
     alt: "santi020k auth — reusable authentication package responsibilities",
     height: 630,
-    output: "home.webp",
+    output: "packages.webp",
     width: 1200,
   },
   pathname: "/packages",

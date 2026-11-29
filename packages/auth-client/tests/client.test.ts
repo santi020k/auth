@@ -43,20 +43,119 @@ void describe("auth browser client", () => {
   void it("normalizes Better Fetch, thrown, and unknown errors", () => {
     assert.deepEqual(normalizeAuthClientError({ code: "INVALID OTP", message: "The code is invalid", status: 401 }), {
       code: "invalid_otp",
+      diagnostic: { code: "INVALID OTP", message: "The code is invalid", name: null },
       message: "The code is invalid",
       status: 401,
     });
     assert.deepEqual(normalizeAuthClientError(new Error("offline")), {
       code: "auth_request_failed",
-      message: "offline",
+      diagnostic: { code: null, message: "offline", name: "Error" },
+      message: "We couldn't complete the authentication request. Check your connection and try again.",
       status: null,
     });
     assert.deepEqual(normalizeAuthClientError(null), {
       code: "auth_request_failed",
+      diagnostic: null,
       message: "Authentication request failed",
       status: null,
     });
     assert.equal(normalizeAuthClientError({ code: "_".repeat(100_000) }).code, "auth_request_failed");
+  });
+
+  void it("separates passkey guidance from WebAuthn diagnostics", () => {
+    const cause = new DOMException(
+      "The operation either timed out or was not allowed. See the WebAuthn privacy considerations.",
+      "NotAllowedError",
+    );
+    const error = new Error(cause.message, { cause });
+    error.name = "NotAllowedError";
+    Object.assign(error, { code: "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY" });
+
+    assert.deepEqual(normalizeAuthClientError(error), {
+      code: "passkey_cancelled_or_timed_out",
+      diagnostic: {
+        code: "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY",
+        message: "The operation either timed out or was not allowed. See the WebAuthn privacy considerations.",
+        name: "NotAllowedError",
+      },
+      message:
+        "The passkey prompt was cancelled or timed out. Try again and approve the prompt, or use another sign-in method.",
+      status: null,
+    });
+  });
+
+  void it("classifies the actual browser cause instead of treating every pass-through error as cancellation", () => {
+    const cases = [
+      ["SecurityError", "passkey_site_mismatch"],
+      ["NotSupportedError", "passkey_not_supported"],
+      ["ConstraintError", "passkey_not_supported"],
+      ["UnknownError", "passkey_authenticator_failed"],
+      ["AbortError", "request_cancelled"],
+      ["NotAllowedError", "passkey_cancelled_or_timed_out"],
+    ] as const;
+    for (const [name, code] of cases) {
+      const cause = new DOMException("Technical browser detail", name);
+      const error = new Error("Wrapper detail", { cause });
+      Object.assign(error, { code: "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY" });
+      const result = normalizeAuthClientError(error);
+      assert.equal(result.code, code);
+      assert.equal(result.diagnostic?.name, name);
+      assert.equal(result.diagnostic.message, "Technical browser detail");
+      assert.equal(result.status, null);
+      assert.doesNotMatch(result.message, /Technical browser detail|Wrapper detail/u);
+    }
+  });
+
+  void it("keeps unknown browser failures safe and maps explicit WebAuthn configuration failures", () => {
+    const error = new Error("Internal browser URL and technical detail");
+    Object.assign(error, { code: "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY" });
+    const unknown = normalizeAuthClientError(error);
+    assert.equal(unknown.code, "passkey_request_failed");
+    assert.doesNotMatch(unknown.message, /Internal browser/u);
+    assert.equal(unknown.diagnostic?.message, error.message);
+
+    const cases = [
+      ["ERROR_INVALID_RP_ID", "passkey_site_mismatch"],
+      ["ERROR_INVALID_DOMAIN", "passkey_site_mismatch"],
+      ["ERROR_INVALID_USER_ID_LENGTH", "passkey_configuration_error"],
+      ["ERROR_MALFORMED_PUBKEYCREDPARAMS", "passkey_configuration_error"],
+      ["ERROR_AUTHENTICATOR_NO_SUPPORTED_PUBKEYCREDPARAMS_ALG", "passkey_not_supported"],
+      ["ERROR_AUTO_REGISTER_USER_VERIFICATION_FAILURE", "passkey_request_failed"],
+      ["ERROR_CEREMONY_ABORTED", "request_cancelled"],
+      ["ERROR_AUTHENTICATOR_MISSING_USER_VERIFICATION_SUPPORT", "passkey_not_supported"],
+      ["ERROR_AUTHENTICATOR_MISSING_DISCOVERABLE_CREDENTIAL_SUPPORT", "passkey_not_supported"],
+    ] as const;
+    for (const [code, expected] of cases) {
+      assert.equal(normalizeAuthClientError({ error: { code, message: "Technical detail" } }).code, expected);
+    }
+  });
+
+  void it("keeps flattened passkey plugin failures safe through the registration helper", async () => {
+    const originalFetch = globalThis.fetch;
+    try {
+      for (const code of ["ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY", "UNKNOWN_ERROR"]) {
+        globalThis.fetch = () =>
+          Promise.resolve(
+            Response.json(
+              {
+                code,
+                message: "Browser diagnostic: https://www.w3.org/TR/webauthn/#sctn-privacy-considerations-client",
+              },
+              { status: 400 },
+            ),
+          );
+        const helpers = createSantiAuthHelpers({ baseURL: "https://example.com" });
+        const result = await helpers.addPasskey({ name: "Laptop" });
+        assert.equal(result.ok, false);
+        assert.equal(result.error.code, code === "UNKNOWN_ERROR" ? "auth_request_failed" : "passkey_request_failed");
+        assert.match(result.error.message, /another sign-in method/u);
+        assert.doesNotMatch(result.error.message, /Browser diagnostic|w3\.org|cancelled/u);
+        assert.equal(result.error.diagnostic?.code, code);
+        assert.match(result.error.diagnostic.message, /w3\.org/u);
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
   void it("exposes stable result-based helpers without returning session tokens", async () => {

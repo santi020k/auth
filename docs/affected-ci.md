@@ -9,7 +9,8 @@ unused-code checks, selector regressions, and the production audit always run.
 Authentication packages, package manifests, shared configuration, unknown paths,
 and uncertain Git history retain the complete `pnpm verify` gate. Release heads,
 pushes, and manual workflows also run the complete gate and Node compatibility
-matrix. Package publication continues to run full verification. No authentication
+matrix. Package publication requires full verification of the released commit, as
+described in [Package releases](releasing.md#automated-releases). No authentication
 consumer or production migration is part of this CI change.
 
 The comparison uses the pull request's actual base, its merge base, and committed,
