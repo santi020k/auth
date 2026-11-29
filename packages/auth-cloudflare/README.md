@@ -1,4 +1,26 @@
-# `@santi020k/auth-cloudflare`
+<p align="center">
+  <a href="../../README.md">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/readme/workspace-dark.svg">
+      <img src="../../docs/assets/readme/workspace-light.svg" alt="santi020k auth — Shared authentication. Application-owned boundaries." width="1200" height="220">
+    </picture>
+  </a>
+</p>
+
+<h1 align="center">Cloudflare authentication</h1>
+
+<p align="center">
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-13967e?style=flat-square" alt="License: MIT"></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/built_with-Hono-246548?style=flat-square" alt="Built With: Hono"></a>
+</p>
+
+<p align="center">
+  <a href="../../README.md">Project overview</a> ·
+  <a href="package.json">Package manifest</a> ·
+  <a href="#resources">Resources</a>
+</p>
+
+**On this page:** [Current status](#current-status) · [Policy](#policy) · [Example](#example) · [Session operations and security events](#session-operations-and-security-events) · [Resources](#resources)
 
 Email-code and passkey authentication policy for Hono applications running on Cloudflare Workers and D1. Choose a
 single configured owner or let the consuming application approve multiple identities. Better Auth owns the
@@ -203,3 +225,7 @@ const auth = createMultiUserAuth({
 
 Use `createNativeAuthClient` from `@santi020k/auth-client/native` in the app; it sends the header, keeps the token in
 the store you provide, and never puts it in application state.
+
+## Resources
+
+[Project overview](../../README.md) · [Contributing](../../CONTRIBUTING.md) · [License](../../LICENSE)

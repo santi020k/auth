@@ -1,4 +1,26 @@
-# `@santi020k/auth-migrations`
+<p align="center">
+  <a href="../../README.md">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/readme/workspace-dark.svg">
+      <img src="../../docs/assets/readme/workspace-light.svg" alt="santi020k auth — Shared authentication. Application-owned boundaries." width="1200" height="220">
+    </picture>
+  </a>
+</p>
+
+<h1 align="center">D1 migrations</h1>
+
+<p align="center">
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-13967e?style=flat-square" alt="License: MIT"></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/workspace-Private-246548?style=flat-square" alt="Workspace: Private"></a>
+</p>
+
+<p align="center">
+  <a href="../../README.md">Project overview</a> ·
+  <a href="package.json">Package manifest</a> ·
+  <a href="#resources">Resources</a>
+</p>
+
+**On this page:** [Schema versioning and upgrade planning](#schema-versioning-and-upgrade-planning) · [CLI](#cli) · [Resources](#resources)
 
 Generates the reviewed SQLite/D1 schema used by the auth packages. Migrations remain application-owned: generate the SQL,
 review it, save it in the consumer repository, and apply it through that repository's migration workflow.
@@ -76,3 +98,7 @@ wrangler d1 execute planner_db --command "SELECT name FROM sqlite_master WHERE t
 Supply `--version` from the consuming application's migration journal, not from untrusted request data. `check` exits
 `0` only when both the schema shape and version are `"up-to-date"`, so it can gate a deploy step without the CLI ever
 touching the database directly.
+
+## Resources
+
+[Project overview](../../README.md) · [Contributing](../../CONTRIBUTING.md) · [License](../../LICENSE)

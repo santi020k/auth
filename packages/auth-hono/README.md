@@ -1,10 +1,34 @@
-# `@santi020k/auth-hono`
+<p align="center">
+  <a href="../../README.md">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/readme/workspace-dark.svg">
+      <img src="../../docs/assets/readme/workspace-light.svg" alt="santi020k auth — Shared authentication. Application-owned boundaries." width="1200" height="220">
+    </picture>
+  </a>
+</p>
+
+<h1 align="center">Hono adapters</h1>
+
+<p align="center">
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-13967e?style=flat-square" alt="License: MIT"></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/built_with-Hono-246548?style=flat-square" alt="Built With: Hono"></a>
+</p>
+
+<p align="center">
+  <a href="../../README.md">Project overview</a> ·
+  <a href="package.json">Package manifest</a> ·
+  <a href="#resources">Resources</a>
+</p>
+
+**On this page:** [Usage](#usage) · [Resources](#resources)
 
 Small Hono adapters for mounting an auth handler, resolving a session, and protecting routes. The adapter does not choose
 paths, redirects, authorization roles, or the consumer's context-variable shape.
 
 Hono is a peer dependency (`>=4.12.30 <5`) so a consumer has one `Context` and `HonoRequest` type identity. Do not add a
 second runtime Hono copy through this package.
+
+## Usage
 
 ```ts
 app.all(
@@ -72,3 +96,7 @@ Browser sessions never satisfy this middleware. Missing or invalid credentials r
 without every required scope receives `403`. Both responses set `Cache-Control: no-store`. Consumers can replace the
 JSON body through `unauthorizedBody` and `insufficientScopeBody`, but status and security headers remain package-owned,
 and body callbacks never receive the request, raw token, or digest record.
+
+## Resources
+
+[Project overview](../../README.md) · [Contributing](../../CONTRIBUTING.md) · [License](../../LICENSE)

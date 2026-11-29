@@ -1,7 +1,31 @@
-# `@santi020k/auth-email-resend`
+<p align="center">
+  <a href="../../README.md">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/readme/workspace-dark.svg">
+      <img src="../../docs/assets/readme/workspace-light.svg" alt="santi020k auth — Shared authentication. Application-owned boundaries." width="1200" height="220">
+    </picture>
+  </a>
+</p>
+
+<h1 align="center">Email delivery</h1>
+
+<p align="center">
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-13967e?style=flat-square" alt="License: MIT"></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/workspace-Private-246548?style=flat-square" alt="Workspace: Private"></a>
+</p>
+
+<p align="center">
+  <a href="../../README.md">Project overview</a> ·
+  <a href="package.json">Package manifest</a> ·
+  <a href="#resources">Resources</a>
+</p>
+
+**On this page:** [Usage](#usage) · [Workspace commands](#workspace-commands) · [Resources](#resources)
 
 Resend delivery for authentication codes with English and Spanish templates. Provider failures expose only a stable error
 code and HTTP status; response bodies, API keys, and authorization headers are never returned or logged.
+
+## Usage
 
 ```ts
 const sendLoginCode = createResendAuthEmailSender({
@@ -30,3 +54,22 @@ const mailbox = createDevelopmentAuthEmailMailbox({
 });
 await mailbox.send({ appName: "Example", email, otp });
 ```
+
+## Workspace commands
+
+Run from the repository root after its documented setup. Use the Node.js and pnpm versions
+declared in the root [package.json](../../package.json).
+
+| Task                            | Command                                                    |
+| ------------------------------- | ---------------------------------------------------------- |
+| Build or compile this workspace | `pnpm --filter @santi020k/auth-email-resend run build`     |
+| Lint this workspace             | `pnpm --filter @santi020k/auth-email-resend run lint`      |
+| Check types                     | `pnpm --filter @santi020k/auth-email-resend run typecheck` |
+| Run workspace tests             | `pnpm --filter @santi020k/auth-email-resend run test`      |
+
+Package builds do not establish real-origin passkey, migration, or consumer readiness.
+See the [production-readiness guide](../../docs/production-readiness.md).
+
+## Resources
+
+[Project overview](../../README.md) · [Contributing](../../CONTRIBUTING.md) · [License](../../LICENSE)
