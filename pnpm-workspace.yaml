@@ -34,7 +34,7 @@ catalog:
   cspell: 10.5.2
   esbuild: 0.28.2
   eslint: 10.16.0
-  hono: 4.13.14
+  hono: 4.13.16
   knip: 6.49.0
   lint-staged: 17.6.2
   miniflare: 5.20261006.0-alpha
