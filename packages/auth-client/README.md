@@ -1,7 +1,31 @@
-# `@santi020k/auth-client`
+<p align="center">
+  <a href="../../README.md">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/readme/workspace-dark.svg">
+      <img src="../../docs/assets/readme/workspace-light.svg" alt="santi020k auth — Shared authentication. Application-owned boundaries." width="1200" height="220">
+    </picture>
+  </a>
+</p>
+
+<h1 align="center">Browser client</h1>
+
+<p align="center">
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-13967e?style=flat-square" alt="License: MIT"></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/workspace-Private-246548?style=flat-square" alt="Workspace: Private"></a>
+</p>
+
+<p align="center">
+  <a href="../../README.md">Project overview</a> ·
+  <a href="package.json">Package manifest</a> ·
+  <a href="#resources">Resources</a>
+</p>
+
+**On this page:** [Usage](#usage) · [Resources](#resources)
 
 Typed Better Auth browser client with email OTP and passkey plugins. It validates the API origin and base path, includes
 credentials on cross-subdomain requests, and does not own application UI, routing, or recovery policy.
+
+## Usage
 
 ```ts
 import { createSantiAuthClient } from "@santi020k/auth-client";
@@ -45,3 +69,7 @@ When the server enables an approved social provider, `signInWithSocial(provider,
 `linkSocialAccount(provider, options)` links it to an already authenticated user. Both return a typed redirect result
 when automatic redirects are disabled. Provider credentials, allowed identities, callback routes, scopes, and
 account-linking confirmation UI remain consumer-owned.
+
+## Resources
+
+[Project overview](../../README.md) · [Contributing](../../CONTRIBUTING.md) · [License](../../LICENSE)

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="readme-title readme-description">
+  <title id="readme-title">santi020k auth — Shared authentication. Application-owned boundaries.</title>
+  <desc id="readme-description">Email Codes · Passkeys · Cloudflare. Decorative boundary illustration in the project's existing palette.</desc>
+  <!-- README artwork. Palette and naming follow this repository's existing brand sources. -->
+  <rect x="1" y="1" width="1198" height="358" rx="22" fill="#142b22" stroke="#a8d6b4" stroke-opacity=".24"/>
+  <path d="M778 25V335" stroke="#a8d6b4" stroke-opacity=".16"/>
+  <g fill="none" stroke="#a8d6b4" stroke-opacity=".07"><circle cx="1025" cy="180" r="205"/><circle cx="1025" cy="180" r="238"/></g>
+  <svg x="48" y="30" width="38" height="38" viewBox="0 0 64 64" aria-hidden="true">
+  <rect width="64" height="64" rx="16" fill="#1d4f3b"/>
+  <path d="M20 31v-7c0-7 5-12 12-12s12 5 12 12v7" fill="none" stroke="#f5f7f1" stroke-width="6" stroke-linecap="round"/>
+  <rect x="14" y="28" width="36" height="26" rx="8" fill="#f5f7f1"/>
+  <path d="M32 35a5 5 0 0 0-2.5 9.33V48h5v-3.67A5 5 0 0 0 32 35Z" fill="#1d4f3b"/>
+</svg>
+  <g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif"><text x="100" y="56" font-size="13" font-weight="600" letter-spacing="2" fill="#a8d6b4">EMAIL CODES · PASSKEYS · CLOUDFLARE</text><text x="48" y="148" font-size="62.0" font-weight="700" letter-spacing="-1.8" fill="#f5f7f1">santi020k auth</text><text x="50" y="203" font-size="27" fill="#f5f7f1">Shared authentication.</text><text x="50" y="241" font-size="27" fill="#f5f7f1">Application-owned boundaries.</text><path d="M50 287H642" stroke="#a8d6b4" stroke-opacity=".3"/><text x="50" y="320" font-family="ui-monospace,monospace" font-size="13" letter-spacing="1" fill="#a8d6b4">santi020k / auth</text></g>
+  <g transform="translate(825 32)" stroke-linecap="round" stroke-linejoin="round"><path d="M70 55H230L150 145 230 235H70L150 145Z" fill="none" stroke="#a8d6b4" stroke-width="2"/>
+<rect x="30" y="15" width="240" height="260" rx="100" fill="none" stroke="#a8d6b4" stroke-width="3"/><circle cx="150" cy="145" r="76" fill="none" stroke="#dca878" stroke-width="2" stroke-dasharray="5 10"/>
+<circle cx="70" cy="55" r="9" fill="#142b22" stroke="#a8d6b4" stroke-width="3"/>
+<circle cx="230" cy="55" r="9" fill="#142b22" stroke="#dca878" stroke-width="3"/>
+<circle cx="150" cy="145" r="13" fill="#a8d6b4" stroke="#a8d6b4" stroke-width="3"/>
+<circle cx="70" cy="235" r="9" fill="#142b22" stroke="#dca878" stroke-width="3"/>
+<circle cx="230" cy="235" r="9" fill="#142b22" stroke="#a8d6b4" stroke-width="3"/></g>
+</svg>
