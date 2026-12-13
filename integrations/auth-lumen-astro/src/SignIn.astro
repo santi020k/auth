@@ -1,0 +1,78 @@
+---
+import "@santi020k/auth-lumen-web/styles.css";
+
+import { Button, Card, Input, Label } from "@santi020k/lumen-astro";
+
+interface Props {
+  baseURL?: string;
+  basePath?: `/${string}`;
+  successPath?: `/${string}`;
+}
+
+const { baseURL, basePath = "/api/auth", successPath = "/" } = Astro.props;
+const destination = new URL(successPath, Astro.url.origin);
+if (!successPath.startsWith("/") || destination.origin !== Astro.url.origin || destination.pathname.startsWith("//")) {
+  throw new Error("SignIn requires a same-origin successPath.");
+}
+const id = `sign-in-${crypto.randomUUID()}`;
+---
+
+<santi-auth-sign-in
+  data-origin={baseURL}
+  data-path={basePath}
+  data-success={destination.pathname + destination.search + destination.hash}
+>
+  <Card as="section" aria-labelledby={id} density="spacious">
+    <h1 id={id}>Sign in</h1>
+    <form method="post">
+      <fieldset disabled>
+        <div data-entry>
+          <div class="field">
+            <Label for={id + "-email"}>Email address</Label>
+            <Input id={id + "-email"} type="email" autocomplete="email" required />
+          </div>
+          <Button type="submit">Email me a code</Button>
+          <div data-passkey hidden>
+            <div class="divider">or</div>
+            <Button variant="outline" data-use-passkey>
+              Use a passkey
+            </Button>
+          </div>
+        </div>
+        <div data-verify hidden>
+          <p>
+            Enter the six-digit code sent to <strong data-recipient></strong>.
+          </p>
+          <div class="field">
+            <Label for={id + "-code"}>Sign-in code</Label>
+            <Input
+              id={id + "-code"}
+              autocomplete="one-time-code"
+              inputmode="numeric"
+              aria-describedby={id + "-status"}
+              maxlength="6"
+              pattern="[0-9]{6}"
+              required
+              disabled
+            />
+          </div>
+          <Button type="submit">Verify code</Button>
+          <div class="links">
+            <Button variant="link" data-resend>
+              Send a new code
+            </Button>
+            <Button variant="link" data-change>
+              Change email
+            </Button>
+          </div>
+        </div>
+      </fieldset>
+    </form>
+    <p id={id + "-status"} role="status" class="status"></p>
+    <noscript>Enable JavaScript to sign in.</noscript>
+  </Card>
+</santi-auth-sign-in>
+
+<script>
+  import "./sign-in";
+</script>

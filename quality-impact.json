@@ -7,6 +7,7 @@
     ".github/",
     "scripts/",
     "packages/",
+    "integrations/",
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
@@ -34,7 +35,20 @@
       "args": ["--filter", "@santi020k/auth-website", "run", "test:e2e:built"]
     },
     "playground": {
-      "inputs": ["apps/playground/"],
+      "inputs": [
+        "apps/playground/",
+        "apps/website/local/",
+        "apps/website/public/favicon.svg",
+        "apps/website/public/mask-icon.svg",
+        "apps/website/public/maskable-icon.svg",
+        "apps/website/public/og/manifest.json",
+        "apps/website/public/site.webmanifest",
+        "apps/website/src/assets/",
+        "apps/website/src/components/",
+        "apps/website/src/layouts/",
+        "apps/website/src/lib/seo.ts",
+        "apps/website/src/styles/"
+      ],
       "depends_on": ["packages"],
       "command": "pnpm",
       "args": ["--filter", "@santi020k/auth-playground", "run", "test:e2e"]

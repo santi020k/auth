@@ -17,6 +17,7 @@ const sessionBody = {
 };
 
 interface RecordedRequest {
+  redirect: RequestRedirect | undefined;
   credentials: RequestCredentials | undefined;
   headers: Headers;
   method: string;
@@ -44,6 +45,7 @@ function fakeServer(routes: Record<string, (request: RecordedRequest) => Respons
   const fetchImpl: typeof fetch = (input, init) => {
     const recorded: RecordedRequest = {
       credentials: init?.credentials,
+      redirect: init?.redirect,
       headers: new Headers(init?.headers),
       method: init?.method ?? "GET",
       url: input instanceof Request ? input.url : String(input),
@@ -56,6 +58,15 @@ function fakeServer(routes: Record<string, (request: RecordedRequest) => Respons
 }
 
 void describe("native auth client", () => {
+  void it("requires a same-origin path before sending credentials", async () => {
+    const server = fakeServer({});
+    const client = createNativeAuthClient({ baseURL, tokenStore: memoryStore(signedToken), fetch: server.fetchImpl });
+    for (const path of ["//other.example/resource", "invalid"] as const) {
+      await assert.rejects(client.fetch(path as `/${string}`), /auth_client_path_invalid/u);
+    }
+    assert.equal(server.requests.length, 0);
+  });
+
   void it("signs in, stores the signed token, and attaches it as a bearer credential", async () => {
     const store = memoryStore();
     const server = fakeServer({
@@ -200,7 +211,10 @@ void describe("native auth client", () => {
     const response = await client.fetch("/api/session");
 
     assert.equal(response.status, 200);
-    assert.equal(server.requests[0]?.headers.get("Authorization"), `Bearer ${signedToken}`);
+    const sent = server.requests[0];
+    assert.ok(sent);
+    assert.equal(sent.redirect, "error");
+    assert.equal(sent.headers.get("Authorization"), `Bearer ${signedToken}`);
   });
 
   void it("rejects unsafe base URLs", () => {

@@ -7,19 +7,20 @@ import { packageVersion } from "../src/lib/package-version";
 test("presents the complete authentication boundary", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page).toHaveTitle("Reusable authentication policy · santi020k auth");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Share authentication policy. Never share identity state.",
-  );
+  await expect(page).toHaveTitle("Reusable authentication policy · Auth by santi020k");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Shared auth. Separate identities.");
+  const wordmark = page.getByRole("img", { name: "Auth by santi020k", exact: true, includeHidden: true });
+  await expect(wordmark).toHaveCount(1);
+  await expect(page.getByRole("banner").getByRole("link", { name: "Auth by santi020k home" })).toBeVisible();
   const menuButton = page.getByRole("button", { name: "Open navigation" });
   if (await menuButton.isVisible()) {
     await expect(menuButton).toBeEnabled();
   } else {
     await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
   }
-  await expect(page.getByText("Experimental public release", { exact: true })).toBeVisible();
+  await expect(page.getByText("Preparing for v1", { exact: true })).toBeVisible();
   await expect(page.getByText(`v${packageVersion}`, { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("Available on npm as experimental 0.x.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Available on npm as a 0.x release.", { exact: true })).toBeVisible();
   await expect(page.locator("#package-availability")).toContainText("rollout checks. npm package page");
   await expect(page.getByRole("link", { name: "npm package page" })).toHaveAttribute(
     "href",
@@ -47,6 +48,36 @@ test("presents the complete authentication boundary", async ({ page }) => {
   }
 });
 
+test("opens the first blog post from the site navigation", async ({ page }) => {
+  await page.goto("/");
+  const menu = page.getByRole("button", { name: "Open navigation" });
+  if (await menu.isVisible()) await menu.click();
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "Blog", exact: true })
+    .or(page.getByRole("dialog").getByRole("link", { name: "Blog", exact: true }))
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Blog");
+  await page.getByRole("link", { name: "Read article: Shared auth, separate identities" }).click();
+  await expect(page).toHaveURL(/\/blog\/shared-auth-separate-identities\/?$/u);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Shared auth, separate identities");
+});
+
+test("provides local playground setup from the overview", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Try the playground" }).click();
+  await expect(page).toHaveURL(/\/quickstart#playground$/u);
+  const playground = page.getByRole("region", { name: "Try the playground" });
+  const commands = playground.getByRole("tabpanel", { name: "Start locally" });
+  await expect(commands).toBeVisible();
+  await expect(commands).toContainText("pnpm dev:playground");
+  await expect(playground.getByRole("link", { name: "localhost:8793" })).toHaveAttribute(
+    "href",
+    "http://localhost:8793",
+  );
+  await expect(playground.getByRole("link", { name: "scenario guide and source examples" })).toBeVisible();
+});
+
 test("supports keyboard navigation in the package manager example", async ({ page }) => {
   await page.goto("/#integrate");
   const tablist = page.getByRole("tablist", { name: "Package installation commands" });
@@ -67,7 +98,7 @@ test("supports keyboard navigation in the package manager example", async ({ pag
 test("documents multi-user access without moving product authorization into the package", async ({ page }) => {
   await page.goto("/multi-user");
 
-  await expect(page).toHaveTitle("Multi-user authentication · santi020k auth");
+  await expect(page).toHaveTitle("Multi-user authentication · Auth by santi020k");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("More accounts, without a shared account system.");
   await expect(page.getByText("Available since v0.3.0", { exact: true })).toBeVisible();
   await expect(page.getByText("createMultiUserAuth", { exact: true }).first()).toBeVisible();
@@ -82,7 +113,7 @@ test("documents multi-user access without moving product authorization into the 
 
 test("documents package responsibilities and secure operating boundaries", async ({ page }) => {
   await page.goto("/packages");
-  await expect(page).toHaveTitle("Package guide · santi020k auth");
+  await expect(page).toHaveTitle("Package guide · Auth by santi020k");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Install only the authentication boundary you own.");
   await expect(page.getByText("@santi020k/auth-machine", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Bound persistent rate-limit storage." })).toBeVisible();
@@ -105,6 +136,7 @@ test("serves generated identity and discovery assets", async ({ request }) => {
   const assets = [
     ["/favicon.svg", "image/svg+xml"],
     ["/mask-icon.svg", "image/svg+xml"],
+    ["/maskable-icon.svg", "image/svg+xml"],
     ["/og/home.webp", "image/webp"],
     ["/og/multi-user.webp", "image/webp"],
     ["/og/packages.webp", "image/webp"],
@@ -118,7 +150,15 @@ test("serves generated identity and discovery assets", async ({ request }) => {
   }
 });
 
-const routes = ["/", "/multi-user", "/packages", "/does-not-exist"] as const;
+const routes = [
+  "/",
+  "/multi-user",
+  "/packages",
+  "/quickstart",
+  "/blog",
+  "/blog/shared-auth-separate-identities",
+  "/does-not-exist",
+] as const;
 
 for (const colorScheme of ["light", "dark"] as const) {
   for (const route of routes) {
@@ -152,7 +192,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth),
         route,
       ).toBe(false);
-      await expect(page.getByRole("button", { name: "Open navigation" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Open navigation" }).locator("svg")).toBeVisible();
     });
   }
 }
@@ -161,7 +201,7 @@ test("mobile navigation closes with Escape, restores focus, and follows a route"
   await page.setViewportSize({ height: 800, width: 375 });
   await page.goto("/");
   const trigger = page.getByRole("button", { name: "Open navigation" });
-  const dialog = page.getByRole("dialog", { name: "Explore the boundary." });
+  const dialog = page.getByRole("dialog", { name: "Documentation" });
   await trigger.click();
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Close navigation" })).toBeFocused();
@@ -186,10 +226,10 @@ test("short mobile navigation keeps every keyboard action reachable and dismisse
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await page.goto("/");
   const trigger = page.getByRole("button", { name: "Open navigation" });
-  const dialog = page.getByRole("dialog", { name: "Explore the boundary." });
+  const dialog = page.getByRole("dialog", { name: "Documentation" });
   await trigger.click();
   await expect(dialog.getByRole("button", { name: "Close navigation" })).toBeFocused();
-  for (const name of ["Overview", "Packages", "Multi-user", "Security", "View the source"]) {
+  for (const name of ["Overview", "Quickstart", "Packages", "Multi-user", "Security", "Blog", "View the source"]) {
     await page.keyboard.press("Tab");
     await expect(dialog.getByRole("link", { name, exact: true })).toBeFocused();
   }
@@ -228,7 +268,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await page.getByRole("button", { name: "Toggle color theme" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    await page.getByRole("link", { name: "Auth home", exact: true }).click();
+    await page.getByRole("navigation", { name: "Footer navigation" }).getByRole("link", { name: "Home" }).click();
     await expect(page).toHaveURL("http://127.0.0.1:4393/");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await page.getByRole("heading", { name: "Shared code. Separate worlds." }).scrollIntoViewIfNeeded();

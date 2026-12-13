@@ -18,7 +18,12 @@ import {
   parseSessionIdentity,
 } from "./shared.js";
 
-export type { AuthClientFailure, AuthClientResult, AuthClientSessionIdentity } from "./shared.js";
+export {
+  type AuthClientFailure,
+  type AuthClientResult,
+  type AuthClientSessionIdentity,
+  unwrapAuthResult,
+} from "./shared.js";
 
 /** Must match `NATIVE_AUTH_CLIENT_HEADER` and `NATIVE_AUTH_CLIENT_VALUE` in `@santi020k/auth-cloudflare`. */
 export const NATIVE_AUTH_CLIENT_HEADER = "X-Santi-Auth-Client";
@@ -89,15 +94,21 @@ export function createNativeAuthClient(options: NativeAuthClientOptions): Native
   const store = options.mode === "browser" ? null : options.tokenStore;
 
   async function send(path: `/${string}`, init: RequestInit = {}): Promise<Response> {
+    if (typeof path !== "string" || !path.startsWith("/")) throw new Error("auth_client_path_invalid");
+    const destination = new URL(path, baseURL);
+    if (destination.origin !== baseURL || destination.username || destination.password) {
+      throw new Error("auth_client_path_invalid");
+    }
     const headers = new Headers(init.headers);
     if (store) {
       headers.set(NATIVE_AUTH_CLIENT_HEADER, NATIVE_AUTH_CLIENT_VALUE);
       const token = await store.get();
       if (token) headers.set("Authorization", `Bearer ${token}`);
     }
-    return request(`${baseURL}${path}`, {
+    return request(destination.href, {
       ...init,
       credentials: store ? "omit" : "include",
+      redirect: "error",
       headers,
     });
   }

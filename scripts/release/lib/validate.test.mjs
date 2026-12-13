@@ -40,7 +40,7 @@ void describe("validatePackageMetadata", () => {
     assert.ok(issues.some((issue) => issue.includes("repository.directory")));
   });
 
-  void it("flags provenance turned on while the repository stays private", () => {
+  void it("flags provenance turned on under the current release policy", () => {
     const issues = validatePackageMetadata({
       dir: "auth-example",
       manifest: manifest({ publishConfig: { access: "public", provenance: true } }),

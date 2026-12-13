@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { it } from "node:test";
+
+import { createAuthD1TestHarness, createAuthJsonRequest, readResponseCookie } from "@santi020k/auth-testing";
+
+import { createMultiUserAuth } from "../src/index.js";
+
+void it("checks current app authorization when minting and using opaque agent credentials", async () => {
+  const migration = await readFile(
+    new URL("../../../../apps/playground/migrations/0003_agent_access.sql", import.meta.url),
+    "utf8",
+  );
+  const harness = await createAuthD1TestHarness();
+  const { database } = harness;
+  const backgroundTasks: Promise<void>[] = [];
+  try {
+    await database.batch(
+      migration
+        .split(";")
+        .map((statement) => statement.trim())
+        .filter(Boolean)
+        .map((statement) => database.prepare(statement)),
+    );
+    const origin = "http://localhost:8787";
+    const email = "owner@example.com";
+    const resource = `${origin}/mcp`;
+    const callback = "https://client.example/callback";
+    const scope = "calendar:read";
+    const verifier = "v".repeat(43);
+    let allowed = true;
+    let otp = "";
+    const auth = createMultiUserAuth({
+      agentAccess: {
+        consentPage: "/consent",
+        loginPage: "/sign-in",
+        resourcePath: "/mcp",
+        scopes: [scope],
+      },
+      appName: "Agent test",
+      authorizeEmail: () => allowed,
+      baseURL: origin,
+      cookiePrefix: "agent-test",
+      database,
+      secret: "agent-integration-test-secret-at-least-32-characters",
+      sendVerificationOTP: (message) => {
+        otp = message.otp;
+        return Promise.resolve();
+      },
+      waitUntil: (task) => {
+        backgroundTasks.push(task);
+      },
+    });
+    const access = auth.agentAccess;
+    assert.ok(access);
+    const json = (path: `/${string}`, body: Record<string, unknown>, cookie?: string) =>
+      auth.handler(createAuthJsonRequest({ body, ...(cookie ? { cookie } : {}), origin, path }));
+
+    const sent = await json("/email-otp/send-verification-otp", { email, type: "sign-in" });
+    assert.equal(sent.status, 200);
+    await Promise.all(backgroundTasks);
+    const signedIn = await json("/sign-in/email-otp", { email, otp });
+    assert.equal(signedIn.status, 200, await signedIn.clone().text());
+    const cookie = readResponseCookie(signedIn);
+    const identity = await auth.resolveSession(new Headers({ Cookie: cookie }));
+    assert.ok(identity);
+
+    const { clientId } = await access.registerClient(new Headers({ Cookie: cookie }), {
+      name: "Test calendar client",
+      redirectURIs: [callback],
+    });
+    const params = new URLSearchParams({
+      client_id: clientId,
+      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+      code_challenge_method: "S256",
+      redirect_uri: callback,
+      resource,
+      response_type: "code",
+      scope: `${scope} offline_access`,
+    });
+
+    async function approve(): Promise<string> {
+      const authorization = await auth.handler(
+        new Request(`${origin}/api/auth/oauth2/authorize?${params}`, { headers: { Cookie: cookie } }),
+      );
+      const location = authorization.headers.get("Location");
+      assert.ok(location, await authorization.clone().text());
+      const query = new URL(location, origin).search.slice(1);
+      const consent = await json("/oauth2/consent", { accept: true, oauth_query: query }, cookie);
+      assert.equal(consent.status, 200, await consent.clone().text());
+      const { url } = await consent.json<{ url: string }>();
+      const code = new URL(url).searchParams.get("code");
+      assert.ok(code);
+      return code;
+    }
+
+    const token = (grant: Record<string, string>) =>
+      auth.handler(
+        new Request(`${origin}/api/auth/oauth2/token`, {
+          body: new URLSearchParams({ client_id: clientId, resource, ...grant }),
+          method: "POST",
+        }),
+      );
+    const exchange = (code: string) =>
+      token({ code, code_verifier: verifier, grant_type: "authorization_code", redirect_uri: callback });
+
+    const disconnected = await approve();
+    await access.disconnect(identity.userId);
+    assert.equal((await exchange(disconnected)).status, 400);
+
+    const minted = await exchange(await approve());
+    assert.equal(minted.status, 200, await minted.clone().text());
+    const grant = await minted.json<{ access_token: string; refresh_token: string }>();
+    const toolRequest = new Request(resource, { headers: { Authorization: `Bearer ${grant.access_token}` } });
+    const refresh = () => token({ grant_type: "refresh_token", refresh_token: grant.refresh_token });
+    assert.ok(!((await access.authorize(toolRequest, [scope])) instanceof Response));
+
+    allowed = false;
+    const useDenied = await access.authorize(toolRequest, [scope]);
+    assert.ok(useDenied instanceof Response);
+    assert.equal(useDenied.status, 401);
+    const refreshDenied = await refresh();
+    assert.equal(refreshDenied.status, 400);
+    assert.deepEqual(await refreshDenied.json(), { error: "invalid_grant" });
+
+    allowed = true;
+    const refreshed = await refresh();
+    assert.equal(refreshed.status, 200, await refreshed.clone().text());
+  } finally {
+    await Promise.all(backgroundTasks);
+    await harness.dispose();
+  }
+});

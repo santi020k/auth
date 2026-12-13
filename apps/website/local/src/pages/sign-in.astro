@@ -1,0 +1,28 @@
+---
+import SignIn from "@santi020k/auth-lumen-astro/SignIn.astro";
+
+import BaseLayout from "../../../src/layouts/BaseLayout.astro";
+import { authSite } from "../../../src/lib/seo";
+
+const page = authSite.page({
+  description: "Sign in to the local Auth playground.",
+  pathname: "/sign-in",
+  robots: { follow: false, index: false },
+  title: "Sign in",
+});
+---
+
+<BaseLayout page={page} documentationOrigin={authSite.options.siteUrl}>
+  <div class="sign-in-page">
+    <SignIn />
+  </div>
+</BaseLayout>
+
+<style>
+  .sign-in-page {
+    display: grid;
+    place-items: center;
+    min-height: 60vh;
+    padding: 1.5rem;
+  }
+</style>

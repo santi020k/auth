@@ -1,0 +1,76 @@
+---
+import { Anchor } from "@santi020k/lumen-astro";
+
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { sharedAuthPost, sharedAuthStructuredData } from "../../lib/seo";
+
+const { page, datePublished, dateLabel } = sharedAuthPost;
+const sections = [
+  { href: "#shared-code", label: "Share the sign-in implementation" },
+  { href: "#app-owned-identity", label: "Keep identity with each app" },
+  { href: "#adoption", label: "Migrate one app at a time" },
+];
+---
+
+<BaseLayout page={page} structuredData={sharedAuthStructuredData}>
+  <article>
+    <header class="docs-hero">
+      <div>
+        <p>
+          <a href="/blog">Blog</a> · <time datetime={datePublished}>{dateLabel}</time>
+        </p>
+        <h1>{page.title}</h1>
+        <p>{page.description}</p>
+      </div>
+    </header>
+
+    <div class="docs-layout">
+      <aside class="docs-nav">
+        <p>On this page</p>
+        <Anchor activationOffset={128} items={sections} />
+      </aside>
+
+      <div class="docs-content">
+        <section id="shared-code" aria-labelledby="shared-code-title">
+          <h2 id="shared-code-title">Share the sign-in implementation</h2>
+          <p>
+            Two apps can use the same email-code and passkey flows while keeping their accounts independent. Auth
+            packages the work both apps need to do, including verifying a login code, creating a session, and
+            registering a passkey. Each app supplies its own configuration and decides who can sign in.
+          </p>
+          <p>
+            A personal tool can limit sign-in to its owner. A team tool can check an application-owned membership
+            directory. Both can use the same library while making their own access decisions.
+          </p>
+        </section>
+
+        <section id="app-owned-identity" aria-labelledby="app-owned-identity-title">
+          <h2 id="app-owned-identity-title">Keep identity with each app</h2>
+          <p>
+            Give every app its own D1 database, auth secret, cookie namespace, passkey relying-party ID, and recovery
+            policy. Configure the browser origin for that app and keep its email delivery and authorization rules under
+            its control.
+          </p>
+          <p>
+            If the same email address is approved in two products, it represents a separate account in each. Each app
+            can revoke a session or recover access on its own schedule. Passkeys are enrolled for the app's
+            relying-party ID, so users set them up separately for each product.
+          </p>
+        </section>
+
+        <section id="adoption" aria-labelledby="adoption-title">
+          <h2 id="adoption-title">Migrate one app at a time</h2>
+          <p>
+            Start with an app-owned additive D1 migration and keep the existing login available during verification.
+            Exercise email delivery, session handling, passkey enrollment and sign-in, and account recovery on the app's
+            actual origin before switching users over.
+          </p>
+          <p>
+            The <a href="/quickstart">Cloudflare quickstart</a> walks through the first integration. For a product with
+            several approved accounts, see the <a href="/multi-user">multi-user authentication guide</a>.
+          </p>
+        </section>
+      </div>
+    </div>
+  </article>
+</BaseLayout>

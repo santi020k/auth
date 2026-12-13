@@ -1,0 +1,17 @@
+---
+import Wordmark from "../assets/wordmark.svg";
+import { siteName } from "../lib/seo";
+
+interface Props {
+  decorative?: boolean;
+}
+
+const { decorative = false } = Astro.props;
+---
+
+<Wordmark
+  class="brand-wordmark"
+  role={decorative ? "presentation" : "img"}
+  aria-label={decorative ? undefined : siteName}
+  aria-hidden={decorative || undefined}
+/>

@@ -1,0 +1,378 @@
+---
+import BaseLayout from "../../../src/layouts/BaseLayout.astro";
+import { authSite } from "../../../src/lib/seo";
+
+const page = authSite.page({
+  description: "Run the Auth sign-in and credential examples on your local Worker.",
+  pathname: "/playground",
+  robots: { follow: false, index: false },
+  title: "Playground",
+});
+---
+
+<BaseLayout page={page} documentationOrigin={authSite.options.siteUrl}>
+  <div id="top" class="playground">
+    <div class="intro">
+      <p class="environment">Local Worker · D1</p>
+      <h1>Auth playground</h1>
+      <p>Try the sign-in flow for a sample account, inspect its session, and test how credentials behave.</p>
+    </div>
+    <noscript>
+      <p>Enable JavaScript to run the playground scenarios.</p>
+    </noscript>
+
+    <div class="workspace">
+      <section class="panel email-panel" aria-labelledby="email-heading">
+        <h2 id="email-heading">Email sign-in</h2>
+        <p>Generate a code for the sample account. The local inbox fills it in for you.</p>
+        <form id="request-code" method="post">
+          <label for="email">Account email</label>
+          <div class="field-row">
+            <input
+              id="email"
+              name="email"
+              type="email"
+              value="owner@example.com"
+              autocomplete="username webauthn"
+              required
+            />
+            <button type="submit">Generate local code</button>
+          </div>
+        </form>
+        <form id="sign-in" method="post">
+          <label for="otp">Six-digit code</label>
+          <div class="field-row">
+            <input
+              id="otp"
+              name="otp"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="6"
+              pattern="[0-9]{6}"
+              required
+            />
+            <button type="submit">Verify code</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel inspector" aria-labelledby="state-heading">
+        <h2 id="state-heading">Session inspector</h2>
+        <p id="session-state" data-state="loading">
+          Checking session…
+        </p>
+        <output id="status">Ready.</output>
+        <details>
+          <summary>Session response</summary>
+          <pre id="session">Checking session…</pre>
+        </details>
+      </section>
+
+      <section class="panel passkey-panel" aria-labelledby="passkey-heading">
+        <h2 id="passkey-heading">Passkey sign-in</h2>
+        <p>Sign in with a code to add a passkey. Then sign out and use the device prompt to sign back in.</p>
+        <div class="actions">
+          <button id="add-passkey" type="button">
+            Add passkey
+          </button>
+          <button id="sign-out" class="secondary" type="button">
+            Sign out
+          </button>
+          <button id="use-passkey" class="secondary" type="button">
+            Use passkey
+          </button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="machine-heading">
+        <h2 id="machine-heading">Machine credentials</h2>
+        <p>Send two requests to the machine endpoint and see what it accepts.</p>
+        <button id="check-machine" class="secondary" type="button">
+          Run credential check
+        </button>
+        <dl id="machine-result" hidden>
+          <div>
+            <dt>Without bearer token</dt>
+            <dd id="machine-without-token"></dd>
+          </div>
+          <div>
+            <dt>With scoped bearer token</dt>
+            <dd id="machine-with-token"></dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="panel" aria-labelledby="agent-heading">
+        <h2 id="agent-heading">Agent access</h2>
+        <p>
+          Connect a local MCP client and ask it to draft a mock invitation. Open its review link to approve the guest
+          and time.
+        </p>
+        <code class="endpoint">http://localhost:8793/api/dev/agent/mcp</code>
+        <button id="disconnect-agents" class="secondary" type="button">
+          Disconnect all agents
+        </button>
+      </section>
+    </div>
+  </div>
+  <script is:inline src="/app.js" type="module"></script>
+</BaseLayout>
+
+<style>
+  .playground {
+    --input-line: #718b87;
+    --console: #142e30;
+    --console-line: #557370;
+    --console-ink: #f6f5ed;
+    --console-muted: #c0d6ce;
+    --error: #ffb6a7;
+    padding-block: clamp(2rem, 6vw, 4.5rem);
+    line-height: 1.55;
+  }
+
+  :global([data-theme="dark"]) .playground {
+    --input-line: #789994;
+    --console: #102021;
+  }
+
+  .intro {
+    margin-bottom: 2rem;
+  }
+
+  .environment {
+    margin: 0 0 0.8rem;
+    color: hsl(var(--brand));
+    font:
+      700 0.82rem ui-monospace,
+      monospace;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(2.45rem, 7vw, 4.7rem);
+    line-height: 1;
+    letter-spacing: -0.065em;
+  }
+
+  .intro > p:last-child {
+    max-width: 52ch;
+    margin: 1rem 0 0;
+    color: hsl(var(--ink-soft));
+    font-size: 1.08rem;
+  }
+
+  .workspace {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .panel {
+    min-width: 0;
+    padding: clamp(1.1rem, 3vw, 1.65rem);
+    border: 1px solid hsl(var(--line));
+    border-radius: 1rem;
+    background: hsl(var(--surface));
+  }
+
+  .email-panel {
+    border-top: 3px solid hsl(var(--brand));
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 1.25rem;
+    line-height: 1.22;
+    letter-spacing: -0.03em;
+  }
+
+  .panel > p {
+    margin: 0.55rem 0 1rem;
+    color: hsl(var(--ink-soft));
+  }
+
+  label {
+    display: block;
+    margin: 0 0 0.35rem;
+    font-size: 0.86rem;
+    font-weight: 700;
+  }
+
+  form + form {
+    margin-top: 1rem;
+  }
+
+  .field-row,
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+
+  input {
+    flex: 1 1 12rem;
+    width: 100%;
+    min-width: 0;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid var(--input-line);
+    border-radius: 0.55rem;
+    background: hsl(var(--canvas));
+    color: hsl(var(--ink));
+    font: inherit;
+  }
+
+  #otp {
+    font-family: ui-monospace, monospace;
+    letter-spacing: 0.12em;
+  }
+
+  button {
+    min-height: 2.75rem;
+    padding: 0.55rem 0.9rem;
+    border: 1px solid transparent;
+    border-radius: 0.55rem;
+    background: hsl(var(--brand));
+    color: hsl(var(--on-brand));
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  button.secondary {
+    background: hsl(var(--brand-soft));
+    color: hsl(var(--ink));
+  }
+
+  button:not([aria-disabled="true"]):hover {
+    border-color: currentColor;
+  }
+
+  button[aria-disabled="true"] {
+    opacity: 0.65;
+    cursor: wait;
+  }
+
+  .inspector {
+    border-color: var(--console-line);
+    background: var(--console);
+    color: var(--console-ink);
+  }
+
+  .inspector :focus-visible {
+    outline-color: var(--error);
+  }
+
+  #session-state {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+    color: var(--console-muted);
+    overflow-wrap: anywhere;
+  }
+
+  #session-state::before {
+    flex: 0 0 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background: currentColor;
+    content: "";
+  }
+
+  #session-state[data-state="signed-in"]::before {
+    color: #9dd9c4;
+  }
+
+  #session-state[data-state="error"]::before {
+    color: var(--error);
+  }
+
+  output {
+    display: block;
+    min-height: 1.55em;
+    margin-bottom: 1rem;
+    font-weight: 650;
+  }
+
+  output[data-kind="error"] {
+    color: var(--error);
+  }
+
+  output[data-kind="pending"] {
+    color: var(--console-muted);
+  }
+
+  details {
+    padding-top: 0.8rem;
+    border-top: 1px solid var(--console-line);
+  }
+
+  summary {
+    width: fit-content;
+    padding-block: 0.65rem;
+    color: var(--console-muted);
+    cursor: pointer;
+  }
+
+  pre,
+  .endpoint {
+    display: block;
+    padding: 0.75rem;
+    border-radius: 0.5rem;
+    background: hsl(var(--canvas));
+    color: hsl(var(--ink));
+    font:
+      0.82rem / 1.5 ui-monospace,
+      monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  pre {
+    margin: 0.65rem 0 0;
+  }
+
+  .endpoint {
+    margin-bottom: 0.8rem;
+  }
+
+  dl {
+    margin: 1rem 0 0;
+  }
+
+  dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.3rem 1rem;
+    padding-block: 0.5rem;
+    border-top: 1px solid hsl(var(--line));
+  }
+
+  dd {
+    margin: 0;
+    font-family: ui-monospace, monospace;
+  }
+
+  @media (min-width: 58rem) {
+    .workspace {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .email-panel {
+      grid-column: span 4;
+    }
+
+    .inspector {
+      grid-column: span 2;
+    }
+
+    .panel:nth-child(n + 3) {
+      grid-column: span 2;
+    }
+  }
+
+  @media (max-width: 35rem) {
+    .field-row button {
+      width: 100%;
+    }
+  }
+</style>

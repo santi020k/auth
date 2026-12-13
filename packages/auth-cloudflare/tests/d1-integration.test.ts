@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import type { D1Database } from "@cloudflare/workers-types";
@@ -132,7 +133,10 @@ void describe("Cloudflare D1 integration", () => {
       .bind(`sign-in-otp-${ownerEmail}`)
       .first<{ value: string }>();
     assert.ok(verification);
-    assert.notEqual(verification.value, code);
+    const digest = createHmac("sha256", "integration-test-secret-that-is-at-least-32-characters")
+      .update(`santi-auth/email-otp/v1\0${code}`)
+      .digest("base64");
+    assert.equal(verification.value.split(":")[0], digest);
 
     const signInResponse = await app.request(authRequest("/sign-in/email-otp", { email: ownerEmail, otp: code }));
     assert.equal(signInResponse.status, 200, await signInResponse.clone().text());
@@ -423,6 +427,14 @@ void describe("Cloudflare D1 integration", () => {
           headers: { "CF-Connecting-IP": "203.0.113.9", "Content-Type": "application/json", Origin: origin },
           method: "POST",
         });
+
+      const before = await isolatedHarness.database.prepare("SELECT COUNT(*) AS count FROM denial_rateLimit").first();
+      const unknown = await floodAuth.handler(authRequest("/unknown", {}));
+      assert.equal(unknown.status, 404);
+      assert.deepEqual(
+        await isolatedHarness.database.prepare("SELECT COUNT(*) AS count FROM denial_rateLimit").first(),
+        before,
+      );
 
       const statuses: number[] = [];
       for (let attempt = 0; attempt < 30; attempt += 1) {

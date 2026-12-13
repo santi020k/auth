@@ -1,100 +1,185 @@
-import { createSantiAuthHelpers } from "@santi020k/auth-client";
+import { createSantiAuthHelpers, unwrapAuthResult } from "@santi020k/auth-client";
 
-const authClient = createSantiAuthHelpers({
-  baseURL: window.location.origin,
-});
+const authClient = createSantiAuthHelpers();
 
-const emailInput = document.querySelector<HTMLInputElement>("#email");
-const otpInput = document.querySelector<HTMLInputElement>("#otp");
-const statusOutput = document.querySelector<HTMLOutputElement>("#status");
-const sessionOutput = document.querySelector<HTMLElement>("#session");
-
-function requiredElement<T extends Element>(element: T | null, name: string): T {
-  if (!element) throw new Error(`missing_${name}`);
+function requiredElement<T extends HTMLElement>(element: T | null): T {
+  if (!element) throw new Error("Missing playground control.");
   return element;
 }
 
-const email = requiredElement(emailInput, "email");
-const otp = requiredElement(otpInput, "otp");
-const status = requiredElement(statusOutput, "status");
-const session = requiredElement(sessionOutput, "session");
+const email = requiredElement(document.querySelector<HTMLInputElement>("#email"));
+const otp = requiredElement(document.querySelector<HTMLInputElement>("#otp"));
+const status = requiredElement(document.getElementById("status"));
+const session = requiredElement(document.getElementById("session"));
+const sessionState = requiredElement(document.getElementById("session-state"));
+const machineResult = requiredElement(document.getElementById("machine-result"));
+const withoutToken = requiredElement(document.getElementById("machine-without-token"));
+const withToken = requiredElement(document.getElementById("machine-with-token"));
+const controls = document.querySelectorAll<HTMLButtonElement>("main button");
+let running = false;
 
-function message(value: string, isError = false): void {
+function message(value: string, kind: "pending" | "success" | "error"): void {
   status.textContent = value;
-  status.dataset.kind = isError ? "error" : "success";
+  status.dataset.kind = kind;
 }
 
 async function refreshSession(): Promise<void> {
-  const response = await fetch("/api/session", { headers: { Accept: "application/json" } });
-  const identity: unknown = await response.json();
-  session.textContent = identity === null ? "Signed out" : JSON.stringify(identity, null, 2);
-}
-
-async function run(action: () => Promise<void>): Promise<void> {
-  status.textContent = "Working…";
-  status.dataset.kind = "pending";
   try {
-    await action();
-    await refreshSession();
+    const response = await fetch("/api/session", { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error("Could not read the session response.");
+    const identity: unknown = await response.json();
+    if (identity === null) {
+      sessionState.dataset.state = "signed-out";
+      sessionState.textContent = "Signed out";
+      session.textContent = "Signed out";
+    } else if (typeof identity === "object" && "email" in identity && typeof identity.email === "string") {
+      sessionState.dataset.state = "signed-in";
+      sessionState.textContent = `Signed in as ${identity.email}`;
+      session.textContent = JSON.stringify(identity, null, 2);
+    } else {
+      throw new Error("The session response was unexpected.");
+    }
   } catch (error: unknown) {
-    message(error instanceof Error ? error.message : "Something went wrong.", true);
+    sessionState.dataset.state = "error";
+    sessionState.textContent = "Session unavailable";
+    session.textContent = "Could not read the session response.";
+    throw error;
   }
 }
 
-requiredElement(document.querySelector<HTMLButtonElement>("#send-code"), "send-code").addEventListener("click", () => {
+async function run(action: () => Promise<string>): Promise<void> {
+  if (running) return;
+  running = true;
+  controls.forEach((control) => control.setAttribute("aria-disabled", "true"));
+  message("Working…", "pending");
+  try {
+    const result = await action();
+    await refreshSession();
+    message(result, "success");
+  } catch (error: unknown) {
+    message(error instanceof Error ? error.message : "Something went wrong.", "error");
+  } finally {
+    running = false;
+    controls.forEach((control) => control.removeAttribute("aria-disabled"));
+  }
+}
+
+async function signInForAgent(query: string): Promise<void> {
+  const response = await fetch("/api/auth/sign-in/email-otp", {
+    body: JSON.stringify({ email: email.value, otp: otp.value, oauth_query: query }),
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    method: "POST",
+  });
+  const result: unknown = await response.json();
+  if (!response.ok || !result || typeof result !== "object" || !("url" in result) || typeof result.url !== "string") {
+    throw new Error("Agent sign-in could not be completed.");
+  }
+  const redirect = new URL(result.url, window.location.origin);
+  if (redirect.protocol !== "https:" && redirect.protocol !== "http:") {
+    throw new Error("Unsupported agent callback URL.");
+  }
+  window.location.assign(redirect.href);
+}
+
+requiredElement(document.getElementById("request-code")).addEventListener("submit", (event) => {
+  event.preventDefault();
   void run(async () => {
-    const result = await authClient.requestEmailOtp(email.value);
-    if (result.error) throw new Error(result.error.message);
+    otp.value = "";
+    const requestedEmail = email.value.trim().toLowerCase();
+    unwrapAuthResult(await authClient.requestEmailOtp(requestedEmail));
     const response = await fetch("/api/dev/latest-code", { headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error("The local code inbox is unavailable.");
     const latest: unknown = await response.json();
-    if (typeof latest !== "object" || latest === null || !("otp" in latest) || typeof latest.otp !== "string") {
-      throw new Error("No local code was captured.");
+    if (
+      typeof latest !== "object" ||
+      latest === null ||
+      !("email" in latest) ||
+      latest.email !== requestedEmail ||
+      !("otp" in latest) ||
+      typeof latest.otp !== "string"
+    ) {
+      throw new Error("No local code was captured for this email.");
     }
-    otp.value = latest.otp;
-    message("Code generated locally and filled in.");
+    if (email.value.trim().toLowerCase() === requestedEmail) {
+      otp.value = latest.otp;
+      otp.focus();
+      return "Code generated locally and filled in.";
+    }
+    return "Code generated. Restore the requested email and generate a new code to continue.";
   });
 });
 
-requiredElement(document.querySelector<HTMLButtonElement>("#verify-code"), "verify-code").addEventListener(
-  "click",
-  () => {
-    void run(async () => {
-      const result = await authClient.signInWithEmailOtp(email.value, otp.value);
-      if (result.error) throw new Error(result.error.message);
-      message("Signed in with the email code.");
-    });
-  },
-);
-
-requiredElement(document.querySelector<HTMLButtonElement>("#add-passkey"), "add-passkey").addEventListener(
-  "click",
-  () => {
-    void run(async () => {
-      const result = await authClient.addPasskey({ name: "Local platform passkey" });
-      if (result.error) throw new Error(result.error.message);
-      message("Passkey added.");
-    });
-  },
-);
-
-requiredElement(document.querySelector<HTMLButtonElement>("#use-passkey"), "use-passkey").addEventListener(
-  "click",
-  () => {
-    void run(async () => {
-      const result = await authClient.signInWithPasskey({ autoFill: false });
-      if (result.error) throw new Error(result.error.message);
-      message("Signed in with a passkey.");
-    });
-  },
-);
-
-requiredElement(document.querySelector<HTMLButtonElement>("#sign-out"), "sign-out").addEventListener("click", () => {
+requiredElement(document.getElementById("sign-in")).addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!email.reportValidity()) return;
   void run(async () => {
-    const result = await authClient.signOut();
-    if (result.error) throw new Error(result.error.message);
-    message("Signed out.");
+    const query = new URLSearchParams(window.location.search);
+    if (query.has("sig") && query.has("client_id")) {
+      await signInForAgent(window.location.search.slice(1));
+      return "Opening the agent consent screen…";
+    }
+    unwrapAuthResult(await authClient.signInWithEmailOtp(email.value, otp.value));
+    otp.value = "";
+    return "Signed in with the email code.";
   });
 });
 
-void refreshSession();
+requiredElement(document.getElementById("add-passkey")).addEventListener("click", () => {
+  void run(async () => {
+    unwrapAuthResult(await authClient.addPasskey({ name: "Local platform passkey" }));
+    return "Passkey added.";
+  });
+});
+
+requiredElement(document.getElementById("use-passkey")).addEventListener("click", () => {
+  void run(async () => {
+    unwrapAuthResult(await authClient.signInWithPasskey({ autoFill: false }));
+    return "Signed in with a passkey.";
+  });
+});
+
+requiredElement(document.getElementById("sign-out")).addEventListener("click", () => {
+  void run(async () => {
+    unwrapAuthResult(await authClient.signOut());
+    return "Signed out.";
+  });
+});
+
+requiredElement(document.getElementById("check-machine")).addEventListener("click", () => {
+  void run(async () => {
+    machineResult.hidden = true;
+    const unauthenticated = await fetch("/api/dev/machine");
+    const response = await fetch("/api/dev/machine-token");
+    if (!response.ok) throw new Error("The local machine credential is unavailable.");
+    const credential: unknown = await response.json();
+    if (
+      !credential ||
+      typeof credential !== "object" ||
+      !("token" in credential) ||
+      typeof credential.token !== "string"
+    ) {
+      throw new Error("The local machine credential response was unexpected.");
+    }
+    const authenticated = await fetch("/api/dev/machine", {
+      credentials: "omit",
+      headers: { Authorization: `Bearer ${credential.token}` },
+    });
+    withoutToken.textContent = `HTTP ${unauthenticated.status}`;
+    withToken.textContent = `HTTP ${authenticated.status}`;
+    machineResult.hidden = false;
+    if (unauthenticated.status !== 401 || authenticated.status !== 200) {
+      throw new Error("The machine endpoint returned an unexpected status.");
+    }
+    return "Machine credential check passed.";
+  });
+});
+
+requiredElement(document.getElementById("disconnect-agents")).addEventListener("click", () => {
+  void run(async () => {
+    const response = await fetch("/api/dev/agent/disconnect", { method: "POST" });
+    if (!response.ok) throw new Error("Sign in locally to disconnect your agents.");
+    return "Agents disconnected.";
+  });
+});
+
+void run(() => Promise.resolve("Ready."));

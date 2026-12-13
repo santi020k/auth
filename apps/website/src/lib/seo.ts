@@ -1,10 +1,19 @@
-import { composeJsonLd, defineSchema, webPageSchema, webSiteSchema } from "@santi020k/og/schema";
+import {
+  articleSchema,
+  collectionSchema,
+  composeJsonLd,
+  defineSchema,
+  webPageSchema,
+  webSiteSchema,
+} from "@santi020k/og/schema";
 import { defineSite } from "@santi020k/og/site";
 
-export const siteDescription =
+export const siteName = "Auth by santi020k";
+const siteDescription =
   "Email-code and passkey authentication policy for isolated Hono applications running on Cloudflare Workers and D1.";
 const multiUserDescription =
   "Authenticate multiple consumer-approved accounts without sharing identities, roles, sessions, or databases between applications.";
+const quickstartDescription = "Install and verify email-code and passkey sign-in for a Hono Worker with Cloudflare D1.";
 const packagesDescription =
   "Choose and operate authentication packages for browser, server, machine, migration, recovery, email, and testing boundaries.";
 
@@ -25,15 +34,15 @@ export const authSite = defineSite({
   },
   locale: "en_US",
   publicImagePath: "/og",
-  siteName: "santi020k auth",
+  siteName,
   siteUrl: "https://auth.santi020k.com",
-  titleTemplate: "%s · santi020k auth",
+  titleTemplate: `%s · ${siteName}`,
 });
 
 export const homePage = authSite.page({
   description: siteDescription,
   image: {
-    alt: "santi020k auth — reusable authentication policy with isolated identity state",
+    alt: `${siteName} — reusable authentication policy with isolated identity state`,
     height: 630,
     output: "home.webp",
     width: 1200,
@@ -53,7 +62,7 @@ export const notFoundPage = authSite.page({
 export const multiUserPage = authSite.page({
   description: multiUserDescription,
   image: {
-    alt: "santi020k auth — reusable authentication policy with isolated identity state",
+    alt: `${siteName} — reusable authentication policy with isolated identity state`,
     height: 630,
     output: "multi-user.webp",
     width: 1200,
@@ -66,7 +75,7 @@ export const multiUserPage = authSite.page({
 export const packagesPage = authSite.page({
   description: packagesDescription,
   image: {
-    alt: "santi020k auth — reusable authentication package responsibilities",
+    alt: `${siteName} — reusable authentication package responsibilities`,
     height: 630,
     output: "packages.webp",
     width: 1200,
@@ -76,12 +85,85 @@ export const packagesPage = authSite.page({
   title: "Package guide",
 });
 
+export const quickstartPage = authSite.page({
+  description: quickstartDescription,
+  image: {
+    alt: `${siteName} — Cloudflare authentication quickstart`,
+    height: 630,
+    output: "quickstart.webp",
+    width: 1200,
+  },
+  pathname: "/quickstart",
+  schemaTypes: ["WebPage"],
+  title: "Cloudflare quickstart",
+});
+
+export const blogPage = authSite.page({
+  description: "Notes on building reusable sign-in for applications that own their identity data.",
+  image: {
+    alt: "Auth blog — two applications with separate identity databases",
+    height: 630,
+    output: "blog.webp",
+    width: 1200,
+  },
+  pathname: "/blog",
+  schemaTypes: ["CollectionPage"],
+  title: "Blog",
+});
+
+export const sharedAuthPost = {
+  dateLabel: "December 12, 2026",
+  datePublished: "2026-12-12",
+  page: authSite.page({
+    description: "How Auth shares email-code and passkey sign-in while each app owns its accounts and sessions.",
+    image: {
+      alt: "Separate identity databases behind a shared authentication implementation",
+      height: 630,
+      output: "shared-auth-separate-identities.webp",
+      width: 1200,
+    },
+    pathname: "/blog/shared-auth-separate-identities",
+    schemaTypes: ["BlogPosting"],
+    title: "Shared auth, separate identities",
+    type: "article",
+  }),
+};
+
+export const blogPosts = [sharedAuthPost];
+
+export const blogStructuredData = composeJsonLd(
+  collectionSchema({
+    description: blogPage.description,
+    inLanguage: "en",
+    items: blogPosts.map(({ page }) => ({
+      name: page.title,
+      url: new URL(page.pathname, authSite.options.siteUrl),
+    })),
+    name: blogPage.title,
+    url: new URL(blogPage.pathname, authSite.options.siteUrl),
+  }),
+);
+
 const author = defineSchema({
   "@id": "https://santi020k.com/#person",
   "@type": "Person",
   name: "Santiago Molina",
   url: "https://santi020k.com",
 });
+
+export const sharedAuthStructuredData = composeJsonLd(
+  articleSchema({
+    author,
+    datePublished: sharedAuthPost.datePublished,
+    description: sharedAuthPost.page.description,
+    headline: sharedAuthPost.page.title,
+    image: new URL("/og/shared-auth-separate-identities.webp", authSite.options.siteUrl),
+    inLanguage: "en",
+    name: sharedAuthPost.page.title,
+    type: "BlogPosting",
+    url: new URL(sharedAuthPost.page.pathname, authSite.options.siteUrl),
+  }),
+);
 
 export const multiUserStructuredData = composeJsonLd(
   webPageSchema({
@@ -91,7 +173,7 @@ export const multiUserStructuredData = composeJsonLd(
     isPartOf: defineSchema({
       "@id": "https://auth.santi020k.com/#website",
       "@type": "WebSite",
-      name: "santi020k auth",
+      name: siteName,
       url: "https://auth.santi020k.com",
     }),
     name: "Multi-user authentication",
@@ -108,11 +190,22 @@ export const packagesStructuredData = composeJsonLd(
     isPartOf: defineSchema({
       "@id": "https://auth.santi020k.com/#website",
       "@type": "WebSite",
-      name: "santi020k auth",
+      name: siteName,
       url: "https://auth.santi020k.com",
     }),
     name: "Package guide",
     url: "https://auth.santi020k.com/packages",
+  }),
+  author,
+);
+
+export const quickstartStructuredData = composeJsonLd(
+  webPageSchema({
+    description: quickstartDescription,
+    id: "https://auth.santi020k.com/quickstart#webpage",
+    inLanguage: "en",
+    name: "Cloudflare quickstart",
+    url: "https://auth.santi020k.com/quickstart",
   }),
   author,
 );
@@ -122,7 +215,7 @@ export const homeStructuredData = composeJsonLd(
     description: siteDescription,
     id: "https://auth.santi020k.com/#website",
     inLanguage: "en",
-    name: "santi020k auth",
+    name: siteName,
     publisher: author,
     url: "https://auth.santi020k.com",
   }),

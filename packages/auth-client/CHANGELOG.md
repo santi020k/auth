@@ -1,5 +1,16 @@
 # @santi020k/auth-client
 
+## 0.8.0
+
+### Minor Changes
+
+- Default browser clients to the current page origin when called without a base URL.
+  Expose `unwrapAuthResult` for browser and native apps that handle form errors in one place.
+
+### Patch Changes
+
+- Isolate native session credentials, validate client destinations, key email code digests, reject unknown auth routes before database writes, and support trusted Turnstile preflight requests. Align Better Auth, passkeys, and the OAuth provider on 1.7.29 and require Hono 4.13.16 or newer. Consumers upgrading a previously native-enabled application must invalidate its existing sessions at cutover. Request a fresh email code after upgrading.
+
 ## 0.7.0
 
 ### Minor Changes

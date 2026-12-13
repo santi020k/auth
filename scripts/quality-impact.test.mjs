@@ -29,6 +29,7 @@ test("Quality v2 preserves authentication-wide fallback and downstream browser s
     const all = ["packages", "playground", "security", "website", "website-browser"];
     for (const [path, selected] of [
       ["apps/website/src/page.astro", ["packages", "security", "website", "website-browser"]],
+      ["apps/website/src/layouts/BaseLayout.astro", all],
       ["apps/playground/src/index.ts", ["packages", "playground", "security"]],
       ["packages/auth-client/src/index.ts", all],
       ["apps/website/package.json", all],

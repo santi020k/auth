@@ -251,6 +251,36 @@ void describe("owner auth policy", () => {
     assert.equal(response, null);
   });
 
+  void it("allows the CAPTCHA response header only for an enabled, trusted browser origin", async () => {
+    const baseURL = "https://api.planner.example.com";
+    const browserOrigin = "https://planner.example.com";
+    for (const enabled of [false, true]) {
+      const config = options({
+        baseURL,
+        browserOrigin,
+        ...(enabled ? { turnstile: { secretKey: "test-turnstile-secret-key" } } : {}),
+      });
+      const policy = resolveOwnerAuthPolicy(config);
+      for (const origin of [browserOrigin, "https://other.example.com"]) {
+        const response = await enforceOwnerAuthRequest(
+          policy,
+          new Request(baseURL + "/api/auth/email-otp/send-verification-otp", {
+            headers: {
+              Origin: origin,
+              "Access-Control-Request-Headers": "content-type, x-captcha-response",
+              "Access-Control-Request-Method": "POST",
+            },
+            method: "OPTIONS",
+          }),
+        );
+        assert.ok(response);
+        assert.equal(response.status, enabled && origin === browserOrigin ? 204 : 403);
+        if (response.status === 204)
+          assert.match(response.headers.get("Access-Control-Allow-Headers") ?? "", /x-captcha-response/u);
+      }
+    }
+  });
+
   void it("handles an allowed split-origin preflight with credentialed CORS", async () => {
     const policy = resolveOwnerAuthPolicy(
       options({ baseURL: "https://api.planner.example.com", browserOrigin: "https://planner.example.com" }),

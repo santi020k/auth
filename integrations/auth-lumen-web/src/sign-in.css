@@ -1,0 +1,65 @@
+:where(santi-auth-sign-in, lumen-auth-sign-in) {
+  display: block;
+  inline-size: min(100%, 26rem);
+  font-family: var(--ui-font);
+}
+:where(santi-auth-sign-in, lumen-auth-sign-in) h1 {
+  margin: 0 0 1.25rem;
+  font-size: clamp(1.5rem, 5vw, 2rem);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+:where(santi-auth-sign-in, lumen-auth-sign-in) fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+:where(santi-auth-sign-in, lumen-auth-sign-in) [data-entry],
+:where(santi-auth-sign-in, lumen-auth-sign-in) [data-verify],
+:where(santi-auth-sign-in, lumen-auth-sign-in) [data-passkey] {
+  display: grid;
+  gap: 1rem;
+}
+:where(santi-auth-sign-in, lumen-auth-sign-in) .field {
+  display: grid;
+  gap: 0.4rem;
+}
+:where(santi-auth-sign-in, lumen-auth-sign-in) [hidden] {
+  display: none;
+}
+:where(santi-auth-sign-in, lumen-auth-sign-in) p {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+:where(santi-auth-sign-in, lumen-auth-sign-in) .divider,
+:where(santi-auth-sign-in, lumen-auth-sign-in) .status {
+  color: hsl(var(--ink-muted));
+  font-size: 0.875rem;
+}
+:where(santi-auth-sign-in, lumen-auth-sign-in) .divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+:where(santi-auth-sign-in, lumen-auth-sign-in) .divider::before,
+:where(santi-auth-sign-in, lumen-auth-sign-in) .divider::after {
+  content: "";
+  height: 1px;
+  background: hsl(var(--line));
+  flex: 1;
+}
+:where(santi-auth-sign-in, lumen-auth-sign-in) .links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+:where(santi-auth-sign-in, lumen-auth-sign-in) .status[data-kind="error"]:not(:empty) {
+  border-inline-start: 0.2rem solid currentColor;
+  padding-inline-start: 0.75rem;
+  color: hsl(var(--ink));
+}
+:where(santi-auth-sign-in, lumen-auth-sign-in) .status:not(:empty) {
+  margin-top: 1rem;
+}

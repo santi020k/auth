@@ -1,5 +1,11 @@
 # @santi020k/auth-testing
 
+## 0.8.0
+
+### Patch Changes
+
+- @santi020k/auth-migrations@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes

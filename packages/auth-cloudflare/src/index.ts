@@ -1,9 +1,15 @@
 import { passkey } from "@better-auth/passkey";
 import type { D1Database } from "@cloudflare/workers-types";
 import { APIError, betterAuth, type BetterAuthOptions } from "better-auth";
+import { makeSignature } from "better-auth/crypto";
 import { bearer, captcha, emailOTP } from "better-auth/plugins";
 
+import { type AuthAgentAccess, type AuthAgentOptions, configureAgentAccess, prepareAgentRequest } from "./agent.js";
+import { createNativeSessionTransport } from "./native-session.js";
 import { isPasskeyAuthenticationUserVerified, isPasskeyRegistrationUserVerified } from "./passkey-verification.js";
+
+export type { AuthAgentAccess, AuthAgentConsent, AuthAgentOptions, AuthAgentPrincipal } from "./agent.js";
+export type { AuthAgentAction, AuthAgentActionApprovals } from "./agent-approvals.js";
 
 const DEFAULT_SESSION_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
 const DEFAULT_SESSION_UPDATE_AGE_SECONDS = 24 * 60 * 60;
@@ -13,7 +19,6 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const TABLE_PREFIX_PATTERN = /^[a-z][a-z0-9_]{0,30}$/u;
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const CORS_METHODS = new Set(["GET", "HEAD", "POST"]);
-const CORS_HEADERS = new Set(["content-type"]);
 
 /**
  * Header a native (iOS, Android, desktop) client sends to opt into bearer sessions. Browsers cannot
@@ -153,6 +158,7 @@ export interface AuthTurnstileOptions {
 }
 
 interface AuthRuntimeOptions {
+  agentAccess?: AuthAgentOptions;
   database: D1Database;
   onSecurityEvent?: AuthSecurityEventListener;
   sendVerificationOTP(email: AuthEmail): Promise<void>;
@@ -172,6 +178,7 @@ export interface AuthPolicy {
   emailOtpRateLimit: AuthEmailOtpRateLimit;
   /** Whether native bearer-session clients are accepted. Absent means false. */
   nativeClients?: boolean;
+  turnstileEnabled?: boolean;
   origin: string;
   relyingPartyId: string;
   secureCookies: boolean;
@@ -212,6 +219,7 @@ interface StoredAuthSessionSummary {
 }
 
 interface AuthInstance<TPolicy extends AuthPolicy> {
+  agentAccess?: AuthAgentAccess;
   /** Revokes every session for `userId` immediately and reports an `emergency_lockout` event. Returns the count revoked. */
   emergencyLockout(userId: string): Promise<number>;
   handler(request: Request): Promise<Response>;
@@ -453,6 +461,7 @@ function resolveAuthPolicy(options: BaseAuthPolicyOptions): AuthPolicy {
     cookiePrefix: normalizeCookiePrefix(options.cookiePrefix),
     emailOtpRateLimit: resolveEmailOtpRateLimit(options.emailOtpRateLimit),
     nativeClients: options.nativeClients === true,
+    ...(options.turnstile ? { turnstileEnabled: true } : {}),
     origin: browserOrigin.origin,
     relyingPartyId: browserOrigin.hostname,
     secureCookies: baseURL.protocol === "https:",
@@ -546,8 +555,14 @@ function isNativePath(policy: AuthPolicy, method: string, path: string): boolean
  * header before Better Auth sees it, so a token cannot reach browser-only routes (passkeys,
  * session inventory, profile changes) by pairing itself with a copied `Origin` header.
  */
-function withoutForeignBearer(policy: AuthPolicy, request: Request): Request {
-  if (policy.nativeClients !== true || isNativeAuthRequest(policy, request)) return request;
+async function sessionRequest(
+  policy: AuthPolicy,
+  request: Request,
+  transport: ReturnType<typeof createNativeSessionTransport>,
+): Promise<Request> {
+  if (!policy.nativeClients) return request;
+  if (isNativeAuthRequest(policy, request))
+    return new Request(request, { headers: await transport.headers(request.headers) });
   if (!request.headers.has("Authorization")) return request;
   const headers = new Headers(request.headers);
   headers.delete("Authorization");
@@ -558,12 +573,19 @@ function withoutForeignBearer(policy: AuthPolicy, request: Request): Request {
  * Keeps each session transport on its own client: native responses lose cookies, and browser
  * responses never expose the bearer token header.
  */
-function shapeSessionTransport(policy: AuthPolicy, request: Request, response: Response): Response {
-  if (policy.nativeClients !== true) return response;
+async function shapeSessionTransport(
+  policy: AuthPolicy,
+  request: Request,
+  response: Response,
+  transport: ReturnType<typeof createNativeSessionTransport>,
+): Promise<Response> {
+  if (!policy.nativeClients) return response;
   const native = isNativeAuthRequest(policy, request);
   const headers = new Headers(response.headers);
   if (native) {
     headers.delete("Set-Cookie");
+    const token = headers.get(NATIVE_AUTH_TOKEN_HEADER);
+    if (token) headers.set(NATIVE_AUTH_TOKEN_HEADER, await transport.seal(token));
   } else {
     headers.delete(NATIVE_AUTH_TOKEN_HEADER);
     const exposed = (headers.get("Access-Control-Expose-Headers") ?? "")
@@ -577,6 +599,7 @@ function shapeSessionTransport(policy: AuthPolicy, request: Request, response: R
 }
 
 function preflightResponse(policy: AuthPolicy, request: Request): Response {
+  const allowedHeaders = policy.turnstileEnabled ? ["content-type", "x-captcha-response"] : ["content-type"];
   const requestedMethod = request.headers.get("Access-Control-Request-Method")?.toUpperCase();
   const requestedHeaders = (request.headers.get("Access-Control-Request-Headers") ?? "")
     .split(",")
@@ -585,23 +608,29 @@ function preflightResponse(policy: AuthPolicy, request: Request): Response {
   if (
     !requestedMethod ||
     !CORS_METHODS.has(requestedMethod) ||
-    requestedHeaders.some((name) => !CORS_HEADERS.has(name))
+    requestedHeaders.some((name) => !allowedHeaders.includes(name))
   ) {
     return errorResponse(403, "request_origin_not_allowed");
   }
   const headers = corsHeaders(policy);
-  headers.set("Access-Control-Allow-Headers", "Content-Type");
+  headers.set("Access-Control-Allow-Headers", allowedHeaders.join(", "));
   headers.set("Access-Control-Allow-Methods", "GET, HEAD, POST");
   headers.set("Access-Control-Max-Age", "600");
   return new Response(null, { headers, status: 204 });
 }
 
-function isRejectedBoundary(policy: AuthPolicy, request: Request, url: URL, path: string): boolean {
+function isRejectedBoundary(
+  policy: AuthPolicy,
+  request: Request,
+  url: URL,
+  path: string,
+  allowMissingOrigin?: boolean,
+): boolean {
   const origin = request.headers.get("Origin");
   if (url.origin !== policy.baseURL || (origin !== null && origin !== policy.origin)) return true;
   const method = request.method.toUpperCase();
   if (isNativeAuthRequest(policy, request)) return !isNativePath(policy, method, path);
-  return !SAFE_METHODS.has(method) && origin !== policy.origin;
+  return !SAFE_METHODS.has(method) && origin !== policy.origin && !(allowMissingOrigin && origin === null);
 }
 
 async function enforceRequestBoundary(
@@ -609,11 +638,12 @@ async function enforceRequestBoundary(
   request: Request,
   path: string,
   emit: AuthSecurityEventListener | undefined,
+  allowMissingOrigin?: boolean,
 ): Promise<Response | null> {
   const method = request.method.toUpperCase();
   const url = new URL(request.url);
   const origin = request.headers.get("Origin");
-  const rejected = isRejectedBoundary(policy, request, url, path);
+  const rejected = isRejectedBoundary(policy, request, url, path, allowMissingOrigin);
   if (!rejected && method === "OPTIONS") {
     if (origin === policy.origin) return preflightResponse(policy, request);
   } else if (!rejected) return null;
@@ -692,11 +722,12 @@ async function enforceAuthRequest(
   request: Request,
   emit?: AuthSecurityEventListener,
   database?: D1Database,
+  agentClientRequest?: boolean,
 ): Promise<Response | null> {
   const url = new URL(request.url);
   if (!url.pathname.startsWith(`${policy.basePath}/`) && url.pathname !== policy.basePath) return null;
 
-  const originRejection = await enforceRequestBoundary(policy, request, url.pathname, emit);
+  const originRejection = await enforceRequestBoundary(policy, request, url.pathname, emit, agentClientRequest);
   if (originRejection) return originRejection;
 
   if (request.method.toUpperCase() !== "POST") return null;
@@ -828,6 +859,26 @@ async function pruneAuthRateLimits(
   return result.meta.changes;
 }
 
+function activeAuthSecret(options: AuthSecretOptions): string {
+  const secret = options.secret ?? options.secrets[0]?.value;
+  if (!secret) throw new Error("owner_auth_secret_invalid");
+  return secret;
+}
+
+// Only registered routes can reach either database-backed rate limiter.
+function registeredAuthPaths(
+  basePath: string,
+  endpoints: { path?: string | undefined }[],
+  providers: BetterAuthOptions["socialProviders"],
+): Set<string> {
+  const paths = new Set<string>();
+  for (const { path } of endpoints) {
+    if (path && !path.includes(":")) paths.add(basePath + path);
+  }
+  for (const provider of Object.keys(providers ?? {})) paths.add(`${basePath}/callback/${provider}`);
+  return paths;
+}
+
 function createConfiguredAuth<TPolicy extends AuthPolicy>(
   options: BaseAuthPolicyOptions & AuthRuntimeOptions,
   policy: TPolicy,
@@ -846,6 +897,13 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
   );
 
   const turnstile = options.turnstile ? resolveTurnstileOptions(options.turnstile, policy) : null;
+
+  const currentSecret = activeAuthSecret(options);
+  const nativeTransport = createNativeSessionTransport(currentSecret);
+  const agentApp = { ...policy, database: options.database, userTable: policy.tableNames.user };
+  const agent = options.agentAccess
+    ? configureAgentAccess(options.agentAccess, agentApp, (email) => authorizeEmail(normalizeAuthEmail(email)))
+    : undefined;
 
   const auth = betterAuth({
     advanced: {
@@ -910,7 +968,7 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
           options.waitUntil(task);
           return Promise.resolve();
         },
-        storeOTP: "hashed",
+        storeOTP: { hash: (otp) => makeSignature(`santi-auth/email-otp/v1\0${otp}`, currentSecret) },
       }),
       passkey({
         advanced: { webAuthnChallengeCookie: `${policy.cookiePrefix}-passkey` },
@@ -945,6 +1003,7 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
         rpName: options.appName.trim(),
         schema: { passkey: { modelName: policy.tableNames.passkey } },
       }),
+      ...(agent ? [agent.plugin] : []),
       ...(turnstile ? [captcha(turnstile)] : []),
       ...(policy.nativeClients ? [bearer({ requireSignature: true })] : []),
     ],
@@ -981,23 +1040,36 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
     verification: { modelName: policy.tableNames.verification },
   });
 
+  const knownPaths = registeredAuthPaths(policy.basePath, Object.values(auth.api), options.socialProviders);
+  const agentAccess = agent?.access(auth);
   return {
+    ...(agentAccess ? { agentAccess } : {}),
     emergencyLockout: async (userId: string): Promise<number> => {
       const revokedSessions = await revokeAllAuthSessionsForUser(options.database, policy.tableNames.session, userId);
+      await agentAccess?.disconnect(userId);
       await emitSecurityEvent(options.onSecurityEvent, { revokedSessions, type: "emergency_lockout", userId });
       return revokedSessions;
     },
     handler: async (incoming: Request): Promise<Response> => {
-      const request = withoutForeignBearer(policy, incoming);
+      const prepared = agent
+        ? prepareAgentRequest(incoming, policy.basePath)
+        : { request: incoming, allowMissingOrigin: false };
+      if (prepared instanceof Response) return prepared;
+      if (!knownPaths.has(new URL(incoming.url).pathname)) return new Response(null, { status: 404 });
+      const incomingRequest = prepared.request;
       const rejection = await enforceAuthRequest(
         policy,
         authorizeEmail,
         invalidCredentialsCode,
-        request,
+        incomingRequest,
         options.onSecurityEvent,
         options.database,
+        prepared.allowMissingOrigin,
       );
-      if (rejection) return withCors(policy, request, rejection);
+      if (rejection) return withCors(policy, incomingRequest, rejection);
+      const request = prepared.allowMissingOrigin
+        ? incomingRequest
+        : await sessionRequest(policy, incomingRequest, nativeTransport);
       const currentSession = await auth.api.getSession({
         headers: request.headers,
         query: { disableCookieCache: true, disableRefresh: true },
@@ -1012,14 +1084,18 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
       const response = await auth.handler(request);
       const shaped = isEmailOtpSendRequest(policy, request)
         ? genericEmailResponse()
-        : shapeSessionTransport(policy, request, response);
+        : await shapeSessionTransport(policy, request, response, nativeTransport);
       return withCors(policy, request, shaped);
     },
     listSessions: (userId: string): Promise<AuthSessionSummary[]> =>
       listAuthSessionsForUser(options.database, policy.tableNames.session, userId),
     policy,
     pruneRateLimits: (pruneOptions) => pruneAuthRateLimits(options.database, policy.tableNames.rateLimit, pruneOptions),
-    resolveSession: async (headers: Headers): Promise<ResolvedAuthSessionIdentity | null> => {
+    resolveSession: async (incoming: Headers): Promise<ResolvedAuthSessionIdentity | null> => {
+      const headers =
+        policy.nativeClients && incoming.has("Authorization")
+          ? await nativeTransport.headers(incoming, "preserve")
+          : incoming;
       const session = await auth.api.getSession({
         headers,
         query: { disableCookieCache: true, disableRefresh: true },

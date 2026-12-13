@@ -46,7 +46,7 @@ void describe("packed package consumer", () => {
       );
       await execFileAsync(
         "npm",
-        ["install", "--ignore-scripts", "--no-audit", "--no-fund", tarballPath, "hono@4.13.14"],
+        ["install", "--ignore-scripts", "--no-audit", "--no-fund", tarballPath, "hono@4.13.16"],
         { cwd: temporaryDirectory, timeout: 180_000 },
       );
       assert.ok(

@@ -157,7 +157,23 @@ void describe("native email OTP clients", () => {
     assert.equal(signIn.status, 200, await signIn.clone().text());
     assert.equal(signIn.headers.get(NATIVE_AUTH_TOKEN_HEADER), null);
     assert.doesNotMatch(signIn.headers.get("Access-Control-Expose-Headers") ?? "", /set-auth-token/iu);
-    assert.ok(readResponseCookie(signIn));
+    const cookie = readResponseCookie(signIn);
+    const [cookieName, ...value] = cookie.split("=");
+    assert.ok(cookieName);
+    const browserValue = value.join("=");
+    assert.ok(await auth.resolveSession(new Headers({ Cookie: cookie })));
+    assert.ok(await auth.resolveSession(new Headers({ Authorization: "Bearer unrelated-token", Cookie: cookie })));
+    assert.equal(await auth.resolveSession(new Headers({ Authorization: `Bearer ${browserValue}` })), null);
+    const native = await nativeSignIn(auth, memberEmail);
+    const credential = native.headers.get(NATIVE_AUTH_TOKEN_HEADER);
+    assert.ok(credential);
+    assert.equal(await auth.resolveSession(new Headers({ Cookie: `${cookieName}=${credential}` })), null);
+    const cookieOnly = await auth.handler(
+      new Request(`${origin}/api/auth/get-session`, {
+        headers: headersFor("native", { Cookie: cookie }),
+      }),
+    );
+    assert.equal(await cookieOnly.json(), null);
   });
 
   void it("rejects native-looking requests that carry a browser origin or omit the native header", async () => {

@@ -2,10 +2,17 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     "apps/playground": {
-      "entry": ["src/**/*.ts", "tests/**/*.ts"]
+      "entry": ["src/**/*.ts", "tests/**/*.ts"],
+      "ignoreDependencies": ["@santi020k/auth-website"]
     },
     "apps/website": {
-      "entry": ["og.config.mjs", "src/pages/**/*.astro", "tests/**/*.ts"]
+      "entry": [
+        "og.config.mjs",
+        "local/astro.config.mjs",
+        "local/src/pages/**/*.astro",
+        "src/pages/**/*.astro",
+        "tests/**/*.ts"
+      ]
     },
     "packages/auth-cloudflare": {
       "entry": ["src/*.ts", "tests/**/*.test.ts", "tests/subpath-types.ts", "tests/v03-compat-types.ts"]

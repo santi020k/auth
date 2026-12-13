@@ -1,18 +1,24 @@
 {
-  "name": "santi020k auth",
-  "short_name": "auth",
+  "name": "Auth by santi020k",
+  "short_name": "Auth",
   "description": "Reusable authentication policy for Santiago-owned Cloudflare applications.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#eef1e8",
-  "theme_color": "#1d4f3b",
+  "background_color": "#f7f4ee",
+  "theme_color": "#103b3e",
   "icons": [
     {
       "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/maskable-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
     }
   ]
 }

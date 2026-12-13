@@ -23,7 +23,7 @@ function metadataRules(manifest, pkg, label, requirePublishable) {
       valid: manifest.publishConfig?.access === "public",
     },
     {
-      message: `${label}: publishConfig.provenance must stay false while the repository is private`,
+      message: `${label}: publishConfig.provenance must stay false under the current release policy`,
       valid: manifest.publishConfig?.provenance === false,
     },
     { message: `${label}: main must be "./dist/index.js"`, valid: manifest.main === "./dist/index.js" },

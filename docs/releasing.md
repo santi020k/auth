@@ -1,20 +1,18 @@
 # Package releases
 
-`@santi020k/auth-cloudflare` already has a public npm contract, including its compatibility subpaths. The newer
-`@santi020k/auth-client`, `@santi020k/auth-email-resend`, `@santi020k/auth-hono`, `@santi020k/auth-machine`,
-`@santi020k/auth-migrations`, `@santi020k/auth-recovery`, and `@santi020k/auth-testing` packages are prepared for their
-initial public publication in v0.4.0. Their first registry publication requires the one-time bootstrap below; later
-versions use trusted publishing.
+The eight Auth packages publish together using npm trusted publishing. They first shipped as a group in v0.4.0.
+`@santi020k/auth-cloudflare` retains its public compatibility subpaths. The one-time bootstrap below applies when
+introducing a package that does not yet exist on npm.
 
 ## Fixed release group
 
-The eight packages above version together as a single Changesets `fixed` group in `.changeset/config.json`: every release
+The eight packages version together as a single Changesets `fixed` group in `.changeset/config.json`: every release
 bumps all of them to the same version, even if a given release only changed one package. `pnpm run check:release`
 (part of `pnpm verify`) enforces that the group stays coherent — every publishable package under `packages/*` is listed
 in the fixed group, nothing stale remains in the group, every package's version matches the others, and no package
-depends on a workspace package that has drifted outside the group. `apps/playground` and `apps/website` are excluded
-from the group through `.changeset/config.json`'s `ignore` list; they are never published. The release workflow owns
-immutable tags only after publication succeeds.
+depends on a workspace package that has drifted outside the group. The workspace apps and Lumen integrations are
+private packages excluded through `.changeset/config.json`'s `ignore` list. The release workflow creates immutable
+tags after publication succeeds.
 
 ## Dependency order
 
@@ -74,9 +72,8 @@ Immediately after the new packages exist, configure npm trusted publishing for e
 - Environment: `production`
 - Allowed action: direct publish
 
-The repository is private, so npm cannot generate a public provenance attestation yet. Every package's
-`publishConfig.provenance` therefore remains `false`; enable it only if the repository becomes public and the npm
-provenance prerequisites are satisfied for that package.
+The repository is public. Every package currently sets `publishConfig.provenance` to `false`. Treat enabling provenance
+as a separate release change and verify the publishing prerequisites for every package.
 
 ## Optional pre-publication bundle
 
@@ -90,7 +87,8 @@ Release, or public artifact.
 ## Automated releases
 
 After the trusted publishers exist, merging an exact `release/v<semver>` pull request runs `Release packages`. The
-workflow requires the complete repository gate (`pnpm verify`, which includes `check:release`'s metadata, Changesets
+merge requires explicit publication authorization because it starts the release workflow. The workflow requires the
+complete repository gate (`pnpm verify`, which includes `check:release`'s metadata, Changesets
 coherence, and pack validation for all eight packages) for the exact commit being released. It asks GitHub whether the
 newest full `CI` run (`push` or `workflow_dispatch`, never an affected pull-request run) for that commit SHA completed
 successfully. Only that positive result lets the release rebuild the packages and rerun `check:release` instead of the
@@ -193,3 +191,22 @@ the rollback is to release a new version with the change reverted; consumers tha
 option off first, after which existing bearer tokens stop being accepted and native users sign in again. Their session
 rows remain until expiry but are unreachable without a cookie; call `revokeAllSessions(userId)` or prune them if the
 consumer wants them removed immediately.
+
+## Browser and native boundaries, agent preview, and Lumen 6 (v0.8.0)
+
+- The browser client defaults to the current origin when constructed without a base URL. Pass an explicit URL for a
+  separate API origin or when constructing the client outside the browser. Native authenticated requests reject
+  redirects and require paths on the configured API origin.
+- Applications that enabled native login in v0.7.0 must stop old instances and invalidate existing app-owned sessions
+  before reopening login on v0.8.0. Browser and native users of those applications must sign in again. Request a fresh
+  email code after upgrading because the code digest changes. The browser-only schema remains compatible.
+- Agent access is an opt-in preview. Review and apply the app-owned OAuth and session-revocation migrations before
+  enabling the connector. Action approvals also require their own migration. Establish scope, consent, and revocation
+  behavior on the consumer's real origin before rolling it out. See the [agent access guide](agent-access.md).
+- The published packages support Node.js 22.22.3 and later, and the workspace tooling requires Node.js 22.23.4 or later.
+  Better Auth, its passkey plugin, and the OAuth provider use 1.7.29. Hono peers require at least 4.13.16.
+
+For a consumer rollback, disable agent routing and revoke affected grants, then return to the previous exact package
+pin. Keep the additive tables and migration history. For a native rollback, plan another session cutover to prevent
+old credentials from becoming valid again. Request fresh email codes after switching revisions. Restore the previous
+verified build separately if the documentation site needs a rollback.

@@ -1,5 +1,15 @@
 # @santi020k/auth-cloudflare
 
+## 0.8.0
+
+### Minor Changes
+
+- Add an opt-in OAuth preview for user-approved MCP clients with resource-scoped access, rotating refresh tokens, and application-owned consent and revocation. Consumers enable it after applying reviewed app-owned migrations. Include optional, single-use browser approvals for scoped agent actions.
+
+### Patch Changes
+
+- Isolate native session credentials, validate client destinations, key email code digests, reject unknown auth routes before database writes, and support trusted Turnstile preflight requests. Align Better Auth, passkeys, and the OAuth provider on 1.7.29 and require Hono 4.13.16 or newer. Consumers upgrading a previously native-enabled application must invalidate its existing sessions at cutover. Request a fresh email code after upgrading.
+
 ## 0.7.0
 
 ### Minor Changes

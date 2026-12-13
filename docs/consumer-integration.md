@@ -3,6 +3,10 @@
 Integrate one application at a time. Reusing `@santi020k/auth-cloudflare` standardizes protocol policy; it does not
 create shared identity state.
 
+Start with the [Cloudflare quickstart](https://auth.santi020k.com/quickstart) for a same-origin Worker, browser sign-in,
+and a protected account endpoint. Use the [local playground](../apps/playground/README.md#first-run) to try those flows
+before setting up email delivery in a consumer.
+
 Use the packages by responsibility:
 
 - Configure server policy with `@santi020k/auth-cloudflare` and mount it with `@santi020k/auth-hono`.
@@ -13,6 +17,8 @@ Use the packages by responsibility:
 - Optionally use `@santi020k/auth-recovery` for one-time recovery-code generation and digesting. The consumer must own
   the atomic store, recovery authority, audit trail, session revocation, and replacement policy.
 - Use `@santi020k/auth-testing` only in test code for isolated D1 and request fixtures.
+
+For an MCP client that acts with a user's approval, follow the [agent access guide](agent-access.md).
 
 ## Optional pre-release installation
 
@@ -78,8 +84,8 @@ reviewed consumer change. A pre-release bundle is not a package release.
 
 ## Required per application
 
-1. Create a dedicated D1 database binding and add an application-owned, additive migration based on the playground
-   schema. Never point two applications at the same authentication tables.
+1. Bind an application-specific D1 database. Generate the Auth schema with `auth-migrations`, review and commit the
+   additive SQL under the consumer's migration directory, and keep any table prefix consistent with the Worker.
 2. Configure a unique 32-character-or-longer `AUTH_SECRET` through the application's existing secret manager.
 3. Configure the exact HTTPS origin, a unique cookie prefix, application-specific email delivery, and either one owner
    email or a consumer-owned membership lookup.

@@ -4,7 +4,7 @@ Ordinary pull requests that change only `apps/website` or `apps/playground` use 
 existing pnpm workspace filters. The selected application runs its build, strict
 types, unit tests, and browser tests. Both applications still build their shared
 package prerequisites; repository formatting, zero-warning lint, spelling,
-unused-code checks, selector regressions, and the production audit always run.
+unused-code checks, selector regressions, and the full workspace dependency audit always run.
 
 Authentication packages, package manifests, shared configuration, unknown paths,
 and uncertain Git history retain the complete `pnpm verify` gate. Release heads,

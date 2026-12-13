@@ -4,9 +4,11 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import qualityImpact from "../quality-impact.json" with { type: "json" };
+
 const applications = [
-  { directory: "apps/website/", name: "@santi020k/auth-website" },
-  { directory: "apps/playground/", name: "@santi020k/auth-playground" },
+  { directory: "apps/website/", inputs: qualityImpact.nodes.website.inputs, name: "@santi020k/auth-website" },
+  { directory: "apps/playground/", inputs: qualityImpact.nodes.playground.inputs, name: "@santi020k/auth-playground" },
 ];
 const compatibilityCommands = ["build", "typecheck", "test", "check:package"].map((script) => [
   "--filter",
@@ -49,7 +51,11 @@ export const classify = (files) => {
   )
     return null;
   return applications
-    .filter((application) => files.some((file) => file.startsWith(application.directory)))
+    .filter((application) =>
+      files.some((file) =>
+        application.inputs.some((input) => file === input || (input.endsWith("/") && file.startsWith(input))),
+      ),
+    )
     .map((application) => application.name);
 };
 

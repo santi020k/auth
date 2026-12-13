@@ -20,6 +20,14 @@ test("the repository package manager can be a native executable or JavaScript en
 
 test("application checks stay separate while authentication and unknown changes remain full", () => {
   assert.deepEqual(classify(["apps/website/src/pages/index.astro"]), ["@santi020k/auth-website"]);
+  assert.deepEqual(classify(["apps/website/src/layouts/BaseLayout.astro"]), [
+    "@santi020k/auth-website",
+    "@santi020k/auth-playground",
+  ]);
+  assert.deepEqual(classify(["apps/website/public/maskable-icon.svg"]), [
+    "@santi020k/auth-website",
+    "@santi020k/auth-playground",
+  ]);
   assert.deepEqual(classify(["apps/playground/src/client.ts"]), ["@santi020k/auth-playground"]);
   assert.deepEqual(classify(["apps/website/src/index.astro", "apps/playground/src/client.ts"]), [
     "@santi020k/auth-website",

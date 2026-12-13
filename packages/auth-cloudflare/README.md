@@ -2,7 +2,7 @@
   <a href="../../README.md">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/readme/workspace-dark.svg">
-      <img src="../../docs/assets/readme/workspace-light.svg" alt="santi020k auth — Shared authentication. Application-owned boundaries." width="1200" height="220">
+      <img src="../../docs/assets/readme/workspace-light.svg" alt="Auth by santi020k — Shared authentication. Application-owned boundaries." width="1200" height="220">
     </picture>
   </a>
 </p>
@@ -206,8 +206,10 @@ header before Better Auth sees them, so a bearer token cannot reach passkeys, se
 routes even when paired with a copied `Origin` header. Turnstile cannot be combined with native clients, because a
 native app cannot produce a browser challenge token; configuring both throws `auth_turnstile_native_clients_unsupported`.
 
-A successful native sign-in returns the signed session token in the `set-auth-token` response header
-(`NATIVE_AUTH_TOKEN_HEADER`) and no `Set-Cookie`. The app stores it in platform secure storage and sends
+**Upgrading an application that previously enabled native login requires a session cutover.** Earlier native credentials are identical to signed browser cookies. Stop traffic to old instances and invalidate all existing app-owned sessions before reopening login on the new version. Both browser and native users of that application must sign in again. Applications that never enabled native login can keep their browser sessions. Across all applications, request a fresh email code after upgrade or a change of the active signing secret.
+
+A successful native sign-in returns an authenticated, encrypted native credential in the `set-auth-token` response header
+(`NATIVE_AUTH_TOKEN_HEADER`) and no `Set-Cookie`. Only the server can unwrap it for session validation. The app stores it in platform secure storage and sends
 `Authorization: Bearer <token>` on later requests; `resolveSession` and the Hono middleware accept it for the
 consumer's own API routes. Unsigned tokens,
 including the raw `token` field in the sign-in body, are rejected. Browser responses never expose `set-auth-token`.
@@ -225,6 +227,11 @@ const auth = createMultiUserAuth({
 
 Use `createNativeAuthClient` from `@santi020k/auth-client/native` in the app; it sends the header, keeps the token in
 the store you provide, and never puts it in application state.
+
+## User-approved agent access
+
+Set `agentAccess` on the server to enable browser consent for OAuth-capable MCP clients. The application owns
+its consent screen, migrations, tool scopes, and disconnect policy. See the [agent access guide](../../docs/agent-access.md).
 
 ## Resources
 

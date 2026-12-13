@@ -1,5 +1,12 @@
 # @santi020k/auth-hono
 
+## 0.8.0
+
+### Patch Changes
+
+- Isolate native session credentials, validate client destinations, key email code digests, reject unknown auth routes before database writes, and support trusted Turnstile preflight requests. Align Better Auth, passkeys, and the OAuth provider on 1.7.29 and require Hono 4.13.16 or newer. Consumers upgrading a previously native-enabled application must invalidate its existing sessions at cutover. Request a fresh email code after upgrading.
+- @santi020k/auth-machine@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes
