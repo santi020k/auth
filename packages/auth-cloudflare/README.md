@@ -213,6 +213,8 @@ A successful native sign-in returns an authenticated, encrypted native credentia
 `Authorization: Bearer <token>` on later requests; `resolveSession` and the Hono middleware accept it for the
 consumer's own API routes. Unsigned tokens,
 including the raw `token` field in the sign-in body, are rejected. Browser responses never expose `set-auth-token`.
+During secret rotation, existing native credentials remain valid while their issuing secret is retained in `secrets`
+or configured as `legacySecret`. Removing that secret requires users with those credentials to sign in again.
 
 ```ts
 const auth = createMultiUserAuth({

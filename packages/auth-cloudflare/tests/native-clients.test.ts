@@ -4,6 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { type AuthD1TestHarness, createAuthD1TestHarness, readResponseCookie } from "@santi020k/auth-testing";
 
 import {
+  type AuthVersionedSecret,
   createMultiUserAuth,
   isNativeAuthRequest,
   type MultiUserAuthInstance,
@@ -65,7 +66,11 @@ async function nativeSignIn(instance: MultiUserAuthInstance, email: string): Pro
   return instance.handler(post("native", "/sign-in/email-otp", { email, otp }));
 }
 
-function createAuth(nativeClients: boolean, cookiePrefix: string): MultiUserAuthInstance {
+function createAuth(
+  nativeClients: boolean,
+  cookiePrefix: string,
+  secretOptions: { secret: string } | { secrets: AuthVersionedSecret[]; legacySecret?: string } = { secret },
+): MultiUserAuthInstance {
   assert.ok(harness);
   return createMultiUserAuth({
     appName: "Native client test",
@@ -76,7 +81,7 @@ function createAuth(nativeClients: boolean, cookiePrefix: string): MultiUserAuth
     // These tests sign the same address in repeatedly; the package default allows three codes.
     emailOtpRateLimit: { max: 100, window: 60 },
     nativeClients,
-    secret,
+    ...secretOptions,
     sendVerificationOTP: ({ email, otp }) => {
       codes.set(email, otp);
       return Promise.resolve();
@@ -135,6 +140,40 @@ void describe("native email OTP clients", () => {
     const body: unknown = await signIn.json();
     assert.ok(typeof body === "object" && body !== null && "token" in body && typeof body.token === "string");
     assert.equal(await auth.resolveSession(new Headers({ Authorization: `Bearer ${body.token}` })), null);
+  });
+
+  void it("keeps native sessions valid while their original secret is retained", async () => {
+    const previous = { value: secret, version: 1 };
+    const current = { value: "rotated-native-client-test-secret-at-least-32-characters", version: 2 };
+    const original = createAuth(true, "native-rotation-test", { secrets: [previous] });
+    const retained = createAuth(true, "native-rotation-test", { secrets: [current, previous] });
+    const legacy = createAuth(true, "native-rotation-test", { secrets: [current], legacySecret: previous.value });
+    const retired = createAuth(true, "native-rotation-test", { secrets: [current] });
+
+    const signIn = await nativeSignIn(original, memberEmail);
+    assert.equal(signIn.status, 200, await signIn.clone().text());
+    const token = signIn.headers.get(NATIVE_AUTH_TOKEN_HEADER);
+    assert.ok(token);
+    const bearer = { Authorization: `Bearer ${token}` };
+    const identity = await original.resolveSession(new Headers(bearer));
+    assert.ok(identity);
+    assert.deepEqual(await retained.resolveSession(new Headers(bearer)), identity);
+    assert.deepEqual(await legacy.resolveSession(new Headers(bearer)), identity);
+
+    const getSession = (instance: MultiUserAuthInstance) =>
+      instance.handler(new Request(`${origin}/api/auth/get-session`, { headers: headersFor("native", bearer) }));
+    const session = await getSession(retained);
+    assert.equal(session.status, 200);
+    const body: unknown = await session.json();
+    assert.ok(typeof body === "object" && body !== null && "session" in body);
+    assert.equal(await retired.resolveSession(new Headers(bearer)), null);
+    assert.equal(await (await getSession(retired)).json(), null);
+
+    const renewedSignIn = await nativeSignIn(retained, memberEmail);
+    assert.equal(renewedSignIn.status, 200, await renewedSignIn.clone().text());
+    const renewedToken = renewedSignIn.headers.get(NATIVE_AUTH_TOKEN_HEADER);
+    assert.ok(renewedToken);
+    assert.ok(await retired.resolveSession(new Headers({ Authorization: `Bearer ${renewedToken}` })));
   });
 
   void it("revokes the bearer session on native sign-out", async () => {

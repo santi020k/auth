@@ -49,8 +49,8 @@ npm requires a package to exist before a trusted publisher can be attached to it
 package therefore uses a one-time granular npm token, but publication still runs only through GitHub Actions:
 
 1. Create a short-lived granular npm token scoped to `@santi020k`, with publish permission and bypass 2FA. npm cannot
-   select package names that do not exist yet, so the release script narrows actual token use to the seven absent
-   package creations and strips it from every existing-package publish, registry verification, tag, and release step.
+   select package names that do not exist yet, so the release script narrows actual token use to packages missing from
+   the registry and strips it from every existing-package publish, registry verification, tag, and release step.
 2. Store it as `NPM_BOOTSTRAP_TOKEN` in the Auth Infisical project, `prod` environment, at
    `/github/release-package`. Never copy it into a GitHub secret or repository file.
 3. From the Actions page, run `Release packages` on `main` with `bootstrap_missing_packages` enabled. The workflow loads
@@ -199,7 +199,8 @@ consumer wants them removed immediately.
   redirects and require paths on the configured API origin.
 - Applications that enabled native login in v0.7.0 must stop old instances and invalidate existing app-owned sessions
   before reopening login on v0.8.0. Browser and native users of those applications must sign in again. Request a fresh
-  email code after upgrading because the code digest changes. The browser-only schema remains compatible.
+  email code after upgrading because the code digest changes. The browser-only schema remains compatible. After the
+  cutover, native credentials survive versioned-secret rotation while their issuing key stays in the application's keyring.
 - Agent access is an opt-in preview. Review and apply the app-owned OAuth and session-revocation migrations before
   enabling the connector. Action approvals also require their own migration. Establish scope, consent, and revocation
   behavior on the consumer's real origin before rolling it out. See the [agent access guide](agent-access.md).

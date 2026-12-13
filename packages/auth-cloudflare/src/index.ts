@@ -859,10 +859,13 @@ async function pruneAuthRateLimits(
   return result.meta.changes;
 }
 
-function activeAuthSecret(options: AuthSecretOptions): string {
-  const secret = options.secret ?? options.secrets[0]?.value;
-  if (!secret) throw new Error("owner_auth_secret_invalid");
-  return secret;
+function resolveAuthSecrets(options: AuthSecretOptions): { currentSecret: string; retainedSecrets: string[] } {
+  if (options.secret !== undefined) return { currentSecret: options.secret, retainedSecrets: [] };
+  const [current, ...previous] = options.secrets;
+  if (!current) throw new Error("owner_auth_secret_invalid");
+  const retainedSecrets = previous.map(({ value }) => value);
+  if (options.legacySecret) retainedSecrets.push(options.legacySecret);
+  return { currentSecret: current.value, retainedSecrets };
 }
 
 // Only registered routes can reach either database-backed rate limiter.
@@ -898,8 +901,8 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
 
   const turnstile = options.turnstile ? resolveTurnstileOptions(options.turnstile, policy) : null;
 
-  const currentSecret = activeAuthSecret(options);
-  const nativeTransport = createNativeSessionTransport(currentSecret);
+  const { currentSecret, retainedSecrets } = resolveAuthSecrets(options);
+  const nativeTransport = createNativeSessionTransport(currentSecret, retainedSecrets);
   const agentApp = { ...policy, database: options.database, userTable: policy.tableNames.user };
   const agent = options.agentAccess
     ? configureAgentAccess(options.agentAccess, agentApp, (email) => authorizeEmail(normalizeAuthEmail(email)))
