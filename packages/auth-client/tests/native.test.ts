@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
 
 import {
@@ -215,6 +218,34 @@ void describe("native auth client", () => {
     assert.ok(sent);
     assert.equal(sent.redirect, "error");
     assert.equal(sent.headers.get("Authorization"), `Bearer ${signedToken}`);
+  });
+
+  void it("rejects a redirected response from a transport that follows redirects", async () => {
+    const requests: string[] = [];
+    const server = createServer((request, response) => {
+      requests.push(request.url ?? "");
+      if (request.url === "/api/profile") response.writeHead(302, { Location: "/elsewhere" }).end();
+      else response.writeHead(200, { "Content-Type": "application/json" }).end('{"leaked":true}');
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const { port } = server.address() as AddressInfo;
+      const client = createNativeAuthClient({
+        baseURL: `http://127.0.0.1:${String(port)}`,
+        // Like React Native's XMLHttpRequest-based fetch, this transport ignores `redirect: "error"`.
+        fetch: (input, init) => fetch(input, { ...init, redirect: "follow" }),
+        tokenStore: memoryStore(signedToken),
+      });
+
+      await assert.rejects(client.fetch("/api/profile"), /auth_client_redirect_rejected/u);
+      // The transport still sent the redirected request; the client only keeps its response from the application.
+      assert.deepEqual(requests, ["/api/profile", "/elsewhere"]);
+      assert.equal((await client.fetch("/elsewhere#section")).status, 200);
+    } finally {
+      server.close();
+      await once(server, "close");
+    }
   });
 
   void it("rejects unsafe base URLs", () => {

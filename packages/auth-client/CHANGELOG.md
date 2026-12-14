@@ -9,7 +9,9 @@
 
 ### Patch Changes
 
-- Isolate native session credentials, validate client destinations, key email code digests, reject unknown auth routes before database writes, and support trusted Turnstile preflight requests. Align Better Auth, passkeys, and the OAuth provider on 1.7.30 and accept Hono 4.13.16 or newer, including Hono 5. Consumers upgrading a previously native-enabled application must invalidate its existing sessions at cutover. Request a fresh email code after upgrading.
+- Native client requests require a path on the configured API origin and reject redirects, including a redirected
+  response from React Native's fetch, which follows redirects. Align Better Auth and passkeys on 1.7.30. The matching
+  server protections ship in `@santi020k/auth-cloudflare` 0.8.0; upgrade the packages together.
 
 ## 0.7.0
 

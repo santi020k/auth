@@ -43,7 +43,9 @@ Behavior changes:
   so the Worker finishes that work after responding.
 - **Browser client:** `createAuthClient()` without a base URL now uses the current page origin. Pass an explicit URL
   when the auth API is on another origin or when the client is constructed outside a browser.
-- **Native client:** authenticated requests reject redirects and only accept paths on the configured API origin.
+- **Native client:** authenticated requests reject redirects and only accept paths on the configured API origin. On
+  React Native, whose fetch follows redirects, the client rejects the redirected response, so serve authenticated API
+  routes without redirects.
 - **Unknown routes:** auth requests to routes the policy does not register are rejected before any database write.
   Call only the documented client methods and endpoints.
 - **New helper:** `unwrapAuthResult` turns client results into one form-error path for browser and native apps.

@@ -101,7 +101,9 @@ const result = await auth.signInWithEmailOtp("person@example.com", "123456");
 const response = await auth.fetch("/api/profile"); // sends Authorization: Bearer
 ```
 
-- Authenticated requests require a path on the configured API origin and reject redirects.
+- Authenticated requests require a path on the configured API origin and reject redirects. Standard fetch stops at the
+  redirect. React Native's XMLHttpRequest-based fetch ignores the redirect option and still sends the redirected
+  request, so the client rejects its response instead; never redirect authenticated API routes.
 - The native credential is kept only in the store you provide; back it with the Keychain, Keystore, or another platform
   secure store, never plain local storage.
 - `getSession()` drops a token the server rejects and keeps it when the server is unreachable.
