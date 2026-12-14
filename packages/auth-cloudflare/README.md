@@ -35,10 +35,11 @@ and `browserOrigin` is the single exact browser origin allowed to make unsafe re
 
 ## Current status
 
-This package is already public. Version 0.4 preserves its v0.3 policy options and compatibility subpaths and prepares
-the seven split packages for public release. Publication does not replace consumer rollout validation: an application
-must still prove its own D1 migration, compatibility route, session cutover, and browser passkey flow. See the
-repository's [release process](https://github.com/santi020k/auth/blob/main/docs/releasing.md).
+All eight Auth packages are public on npm and released together as a fixed group; install them at the same exact
+version. Publication does not replace consumer rollout validation: an application must still prove its own D1
+migration, compatibility route, session cutover, and browser passkey flow. Follow the
+[upgrade guide](https://github.com/santi020k/auth/blob/main/docs/upgrading.md) when moving between versions, and see
+the repository's [release process](https://github.com/santi020k/auth/blob/main/docs/releasing.md).
 
 ## v0.3 compatibility
 
@@ -63,6 +64,9 @@ revocation, emergency-lockout, and rate-limit pruning methods. Their `resolveSes
   handler.
 - Only the configured owner or identities approved by the consumer may create or update an identity.
 - Unauthorized email-code requests receive the same success-shaped response without sending mail.
+- Every failed email-code sign-in returns the same `400 INVALID_OTP` response, whether the address is unknown or the
+  code is wrong, expired, exhausted, or rate limited. Email-code routes the policy does not use, such as password reset
+  and email change, return 404.
 - Unsafe requests require the exact configured browser `Origin` header.
 - Native clients are opt-in (`nativeClients: true`). They may only request and verify email codes and sign out, must
   omit `Origin`, must send `X-Santi-Auth-Client: native`, and receive a signed bearer token instead of a cookie.
@@ -123,13 +127,24 @@ const ownerAuth = createOwnerAuth({
 The API must still return credentialed CORS headers for that exact browser origin. `browserOrigin` does not accept an
 origin list and does not create a shared cookie domain.
 
-`waitUntil` is required because code delivery runs outside the response path to keep approved and rejected addresses
-indistinguishable even when the provider fails. On Workers, pass `context.executionCtx.waitUntil`; do not substitute an
+`waitUntil` is required because a code request is answered before any protocol work, and Better Auth then stores and
+delivers the code outside the response path. This keeps approved and rejected addresses indistinguishable, including
+when the provider fails. On Workers, pass `context.executionCtx.waitUntil`; do not substitute an
 untracked promise that the runtime may terminate after sending the response.
 
 Set `tablePrefix` when the consumer database already contains generic tables such as `user` or `session`. Generate its
 app-owned migration with the same prefix through `@santi020k/auth-migrations`; a prefix is part of the persistent storage
 contract and must not be changed after deployment.
+
+After applying the migration, check the tables, columns, keys, and indexes with the read-only schema check. Pass the same
+prefix the policy uses:
+
+```ts
+import { checkAuthSchema } from "@santi020k/auth-cloudflare/schema";
+
+const report = await checkAuthSchema(env.AUTH_DB, { tablePrefix: "planner_v2" });
+if (!report.ok) console.error(report.findings);
+```
 
 `authorizeEmail` receives a normalized email address and is checked during code requests, identity writes, code
 delivery, and session resolution. A member rejected after signing in no longer resolves as authenticated. The package

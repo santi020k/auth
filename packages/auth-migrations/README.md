@@ -73,7 +73,8 @@ When `appliedVersion` is behind, the `"upgrade-required"` result includes the ad
 the consumer's next migration. Omitting `appliedVersion` can validate table presence but deliberately reports
 `"version-unknown"` instead of claiming the schema is current. `unexpectedTables` (present on an `"incompatible"`
 result) is only populated when a table prefix is set; without a prefix there is no safe way to distinguish a leftover
-auth table from the consumer's own application tables.
+auth table from the consumer's own application tables. The optional agent-access tables under the same prefix, listed
+in `AUTH_AGENT_ACCESS_TABLES`, are expected and never reported.
 
 ## CLI
 

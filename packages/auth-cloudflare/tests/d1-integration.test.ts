@@ -217,6 +217,105 @@ void describe("Cloudflare D1 integration", () => {
     assert.ok(events.some((event) => event.type === "email_otp_delivery_suppressed"));
   });
 
+  void it("answers approved and unapproved addresses identically on every email-code route", async () => {
+    const isolatedHarness = await createAuthD1TestHarness();
+    let statements = 0;
+    const countingDatabase = new Proxy(isolatedHarness.database, {
+      get(target, property, receiver) {
+        const value: unknown = Reflect.get(target, property, receiver);
+        if (typeof value !== "function") return value;
+        return (...args: unknown[]) => {
+          if (property === "prepare" || property === "exec") statements += 1;
+          return Reflect.apply(value, target, args) as unknown;
+        };
+      },
+    });
+    const approvedEmail = "enumeration-owner@example.com";
+    const unknownEmail = "enumeration-unknown@example.com";
+    const tasks: Promise<void>[] = [];
+    let otp = "";
+    try {
+      const isolatedAuth = createOwnerAuth({
+        appName: "Enumeration integration test",
+        baseURL: origin,
+        cookiePrefix: "integration-enumeration",
+        database: countingDatabase,
+        ownerEmail: approvedEmail,
+        secret: "integration-test-secret-that-is-at-least-32-characters",
+        sendVerificationOTP: (delivery) => {
+          otp = delivery.otp;
+          return Promise.resolve();
+        },
+        waitUntil: (task) => {
+          tasks.push(task);
+        },
+      });
+      const observe = async (
+        path: string,
+        body: Record<string, unknown>,
+      ): Promise<{ body: string; statements: number; status: number; type: string | null }> => {
+        const before = statements;
+        const response = await isolatedAuth.handler(authRequest(path, body));
+        // Count only the work done before answering; deferred work starts on a later task.
+        const answeredAfter = statements - before;
+        return {
+          body: await response.text(),
+          statements: answeredAfter,
+          status: response.status,
+          type: response.headers.get("Content-Type"),
+        };
+      };
+      const settle = async (): Promise<void> => {
+        while (tasks.length > 0) await Promise.all(tasks.splice(0));
+      };
+      const compare = async (path: string, body: Record<string, unknown>, label: string) => {
+        const approved = await observe(path, { ...body, email: approvedEmail });
+        await settle();
+        const unknown = await observe(path, { ...body, email: unknownEmail });
+        await settle();
+        assert.deepEqual(approved, unknown, `${label}: ${path}`);
+        return approved;
+      };
+
+      for (const path of [
+        "/email-otp/check-verification-otp",
+        "/email-otp/verify-email",
+        "/email-otp/request-password-reset",
+        "/forget-password/email-otp",
+        "/email-otp/reset-password",
+        "/email-otp/request-email-change",
+        "/email-otp/change-email",
+      ]) {
+        const unused = await compare(path, { newEmail: "next@example.com", otp: "123456", password: "x" }, "unused");
+        assert.equal(unused.status, 404, path);
+      }
+
+      const sent = await compare("/email-otp/send-verification-otp", { type: "sign-in" }, "send before work");
+      assert.equal(sent.status, 200);
+      assert.deepEqual(JSON.parse(sent.body), { success: true });
+      assert.match(otp, /^\d{6}$/u);
+
+      const wrongCode = otp === "000000" ? "111111" : "000000";
+      for (let attempt = 1; attempt <= 7; attempt += 1) {
+        const failed = await observe("/sign-in/email-otp", { email: approvedEmail, otp: wrongCode });
+        const unknown = await observe("/sign-in/email-otp", { email: unknownEmail, otp: wrongCode });
+        assert.deepEqual(
+          { body: failed.body, status: failed.status, type: failed.type },
+          { body: unknown.body, status: unknown.status, type: unknown.type },
+          `sign-in attempt ${attempt}`,
+        );
+        assert.equal(failed.status, 400);
+        assert.deepEqual(JSON.parse(failed.body), { code: "INVALID_OTP", message: "Invalid OTP" });
+      }
+
+      const noPendingCode = await compare("/sign-in/email-otp", { otp: wrongCode }, "sign-in without a code");
+      assert.equal(noPendingCode.status, 400);
+    } finally {
+      await Promise.all(tasks);
+      await isolatedHarness.dispose();
+    }
+  });
+
   void it("keeps approved and rejected code requests indistinguishable when rate limited", async () => {
     const limitedAuth = createOwnerAuth({
       appName: "Rate-limit enumeration integration test",

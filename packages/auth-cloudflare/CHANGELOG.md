@@ -8,8 +8,13 @@
 
 ### Patch Changes
 
-- Isolate native session credentials, validate client destinations, key email code digests, reject unknown auth routes before database writes, and support trusted Turnstile preflight requests. Align Better Auth, passkeys, and the OAuth provider on 1.7.29 and require Hono 4.13.16 or newer. Consumers upgrading a previously native-enabled application must invalidate its existing sessions at cutover. Request a fresh email code after upgrading.
+- Isolate native session credentials, validate client destinations, key email code digests, reject unknown auth routes before database writes, and support trusted Turnstile preflight requests. Align Better Auth, passkeys, and the OAuth provider on 1.7.30 and accept Hono 4.13.16 or newer, including Hono 5. Consumers upgrading a previously native-enabled application must invalidate its existing sessions at cutover. Request a fresh email code after upgrading.
 - Keep native session credentials valid across rotations that retain the issuing secret.
+- Answer approved and unapproved addresses identically on every email-code route. Every failed code sign-in returns
+  `400 INVALID_OTP`, including expired, exhausted, and rate-limited attempts, and `enforceOwnerAuthRequest` answers a
+  rejected sign-in the same way instead of `401 invalid_owner_credentials`. Email-code routes the policy does not use
+  return 404. Code requests are answered before any protocol work, so their timing no longer depends on the address.
+- `checkAuthSchema` and `checkOwnerAuthSchema` accept `{ tablePrefix }` and check the prefixed tables and indexes.
 
 ## 0.7.0
 

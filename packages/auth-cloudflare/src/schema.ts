@@ -1,15 +1,24 @@
 import type { D1Database } from "@cloudflare/workers-types";
 
+import { type AuthTableNames, resolveAuthTableNames } from "./tables.js";
+
 interface RequiredTable {
   columns: readonly string[];
   indexes: readonly RequiredIndex[];
-  name: string;
+  key: keyof AuthTableNames;
   primaryKey: readonly string[];
   uniqueConstraints: readonly (readonly string[])[];
 }
 
+/** An index named `<table><suffix>`, matching the migration package. */
 interface RequiredIndex {
   columns: readonly string[];
+  suffix: string;
+}
+
+/** Resolved names for one table and its indexes under the configured prefix. */
+interface ResolvedTable extends Omit<RequiredTable, "indexes" | "key"> {
+  indexes: readonly { columns: readonly string[]; name: string }[];
   name: string;
 }
 
@@ -49,18 +58,23 @@ export interface OwnerAuthSchemaCheck {
 export type AuthSchemaFinding = OwnerAuthSchemaFinding;
 export type AuthSchemaCheck = OwnerAuthSchemaCheck;
 
+export interface AuthSchemaCheckOptions {
+  /** The same `tablePrefix` passed to the auth policy and the migration generator. */
+  tablePrefix?: string;
+}
+
 const REQUIRED_TABLES: readonly RequiredTable[] = [
   {
     columns: ["id", "name", "email", "emailVerified", "image", "createdAt", "updatedAt"],
     indexes: [],
-    name: "user",
+    key: "user",
     primaryKey: ["id"],
     uniqueConstraints: [["email"]],
   },
   {
     columns: ["id", "userId", "token", "expiresAt", "ipAddress", "userAgent", "createdAt", "updatedAt"],
-    indexes: [{ columns: ["userId"], name: "session_userId_idx" }],
-    name: "session",
+    indexes: [{ columns: ["userId"], suffix: "_userId_idx" }],
+    key: "session",
     primaryKey: ["id"],
     uniqueConstraints: [["token"]],
   },
@@ -80,15 +94,15 @@ const REQUIRED_TABLES: readonly RequiredTable[] = [
       "createdAt",
       "updatedAt",
     ],
-    indexes: [{ columns: ["userId"], name: "account_userId_idx" }],
-    name: "account",
+    indexes: [{ columns: ["userId"], suffix: "_userId_idx" }],
+    key: "account",
     primaryKey: ["id"],
     uniqueConstraints: [],
   },
   {
     columns: ["id", "identifier", "value", "expiresAt", "createdAt", "updatedAt"],
-    indexes: [{ columns: ["identifier"], name: "verification_identifier_idx" }],
-    name: "verification",
+    indexes: [{ columns: ["identifier"], suffix: "_identifier_idx" }],
+    key: "verification",
     primaryKey: ["id"],
     uniqueConstraints: [],
   },
@@ -106,19 +120,27 @@ const REQUIRED_TABLES: readonly RequiredTable[] = [
       "createdAt",
       "aaguid",
     ],
-    indexes: [{ columns: ["userId"], name: "passkey_userId_idx" }],
-    name: "passkey",
+    indexes: [{ columns: ["userId"], suffix: "_userId_idx" }],
+    key: "passkey",
     primaryKey: ["id"],
     uniqueConstraints: [["credentialID"]],
   },
   {
     columns: ["id", "key", "count", "lastRequest"],
     indexes: [],
-    name: "rateLimit",
+    key: "rateLimit",
     primaryKey: ["id"],
     uniqueConstraints: [["key"]],
   },
 ];
+
+function resolveRequiredTables(tablePrefix: string | undefined): ResolvedTable[] {
+  const names = resolveAuthTableNames(tablePrefix);
+  return REQUIRED_TABLES.map(({ indexes, key, ...table }) => {
+    const name = names[key];
+    return { ...table, indexes: indexes.map(({ columns, suffix }) => ({ columns, name: name + suffix })), name };
+  });
+}
 
 function quotedIdentifier(identifier: string): string {
   return `"${identifier.replaceAll('"', '""')}"`;
@@ -130,7 +152,7 @@ function sameColumns(actual: readonly string[], expected: readonly string[]): bo
 
 async function checkKeyConstraints(
   database: D1Database,
-  table: RequiredTable,
+  table: ResolvedTable,
   tableInfo: readonly TableInfoRow[],
 ): Promise<OwnerAuthSchemaFinding[]> {
   const findings: OwnerAuthSchemaFinding[] = [];
@@ -162,7 +184,12 @@ async function checkKeyConstraints(
   return findings;
 }
 
-export async function checkOwnerAuthSchema(database: D1Database): Promise<OwnerAuthSchemaCheck> {
+/** Checks the app-owned auth tables, honoring the configured table prefix. It only reads the schema. */
+export async function checkOwnerAuthSchema(
+  database: D1Database,
+  options: AuthSchemaCheckOptions = {},
+): Promise<OwnerAuthSchemaCheck> {
+  const requiredTables = resolveRequiredTables(options.tablePrefix);
   const objects = await database
     .prepare(
       "SELECT name, tbl_name AS tableName FROM sqlite_schema WHERE type IN ('table', 'index') AND name NOT LIKE 'sqlite_%'",
@@ -178,7 +205,7 @@ export async function checkOwnerAuthSchema(database: D1Database): Promise<OwnerA
   );
   const findings: OwnerAuthSchemaFinding[] = [];
 
-  for (const table of REQUIRED_TABLES) {
+  for (const table of requiredTables) {
     if (!tableNames.has(table.name)) {
       findings.push({ kind: "missing_table", table: table.name });
       continue;
@@ -210,6 +237,6 @@ export async function checkOwnerAuthSchema(database: D1Database): Promise<OwnerA
   return { findings, ok: findings.length === 0 };
 }
 
-export function checkAuthSchema(database: D1Database): Promise<AuthSchemaCheck> {
-  return checkOwnerAuthSchema(database);
+export function checkAuthSchema(database: D1Database, options: AuthSchemaCheckOptions = {}): Promise<AuthSchemaCheck> {
+  return checkOwnerAuthSchema(database, options);
 }

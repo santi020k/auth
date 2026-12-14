@@ -233,11 +233,9 @@ void describe("owner auth policy", () => {
       }),
     );
     assert.ok(response);
-    assert.equal(response.status, 401);
-    assert.deepEqual(await response.json(), {
-      code: "invalid_owner_credentials",
-      message: "invalid_owner_credentials",
-    });
+    // The same answer Better Auth gives the owner for a wrong code.
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { code: "INVALID_OTP", message: "Invalid OTP" });
   });
 
   void it("ignores requests outside the configured auth boundary", async () => {

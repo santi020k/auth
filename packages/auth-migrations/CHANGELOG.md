@@ -2,7 +2,10 @@
 
 ## 0.8.0
 
-No changes in this release.
+### Patch Changes
+
+- `checkAuthSchemaCompatibility` and `auth-migrations check` no longer report the optional agent-access tables under
+  the configured prefix as unexpected. `AUTH_AGENT_ACCESS_TABLES` lists them.
 
 ## 0.7.0
 

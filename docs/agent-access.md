@@ -26,7 +26,8 @@ Copy and review the [OAuth tables](../apps/playground/migrations/0003_agent_acce
 [session revocation](../apps/playground/migrations/0006_agent_session_revocation.sql) D1 migrations in the consumer's
 migration directory before enabling the option. If the consumer configures `tablePrefix`, apply it to the OAuth and grant
 tables, their indexes and triggers, and the references to the existing user and session tables. The provider initializes
-the configured resource row after the migrations.
+the configured resource row after the migrations. The schema compatibility check in `@santi020k/auth-migrations`
+accepts these prefixed tables.
 
 With the default `/api/auth` base path, wire the following routes. Keep the existing Auth handler mounted on
 `/api/auth/*`.
