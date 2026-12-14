@@ -153,6 +153,7 @@ Copyright 2026 [Santiago Molina](https://santi020k.com). Licensed under MIT.
 | Resource                                                           | Use it for                                      |
 | ------------------------------------------------------------------ | ----------------------------------------------- |
 | [`@santi020k/auth-cloudflare`](packages/auth-cloudflare/README.md) | Focused installation and usage reference.       |
+| [Upgrade guide](docs/upgrading.md)                                 | Consumer steps between releases.                |
 | [Documentation](docs)                                              | Project reference and operating guides.         |
 | [Repository guide](AGENTS.md)                                      | Architecture, conventions, and required checks. |
 

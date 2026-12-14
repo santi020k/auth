@@ -55,9 +55,9 @@ fallback.
 
 ## Route and verification scope
 
-The documentation serves `/`, `/quickstart`, `/packages`, `/multi-user`, and the intentional 404 page. Review each
-page in light and dark themes at desktop and mobile widths. Cover 320px overflow, short-screen mobile navigation,
-Escape and focus restoration, persisted theme choice, code-tab keyboard behavior, external-link protection, native
+The documentation serves `/`, `/quickstart`, `/packages`, `/multi-user`, `/blog`, each blog post, and the intentional
+404 page. Review each page in light and dark themes at desktop and mobile widths. Cover 320px overflow, short-screen
+mobile navigation, Escape and focus restoration, persisted theme choice, code-tab keyboard behavior, external-link protection, native
 navigation, reduced motion, and automated accessibility checks. Keep screenshots as temporary verification evidence.
 
 `pnpm check` remains the repository completion gate. A docs build and browser checks establish documentation behavior;

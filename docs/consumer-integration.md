@@ -19,6 +19,7 @@ Use the packages by responsibility:
 - Use `@santi020k/auth-testing` only in test code for isolated D1 and request fixtures.
 
 For an MCP client that acts with a user's approval, follow the [agent access guide](agent-access.md).
+When moving an integrated application to a newer release, follow the [upgrade guide](upgrading.md).
 
 ## Optional pre-release installation
 
