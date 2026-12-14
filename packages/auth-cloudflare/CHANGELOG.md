@@ -15,6 +15,9 @@
   rejected sign-in the same way instead of `401 invalid_owner_credentials`. Email-code routes the policy does not use
   return 404. Code requests are answered before any protocol work, so their timing no longer depends on the address.
 - `checkAuthSchema` and `checkOwnerAuthSchema` accept `{ tablePrefix }` and check the prefixed tables and indexes.
+- Agent consent returns `callback` for display and `callbackSource` for the consent page's CSP, so a native app's
+  private-use callback shows which app receives the code instead of `"null"`. Action approval drafts recheck the
+  client and the bearer's expiry when D1 inserts them, so every returned draft can be reviewed.
 
 ## 0.7.0
 

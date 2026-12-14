@@ -80,6 +80,37 @@ void it("checks current app authorization when minting and using opaque agent cr
       scope: `${scope} offline_access`,
     });
 
+    async function consentFor(client: string, redirect: string) {
+      const request = new URLSearchParams({ ...Object.fromEntries(params), client_id: client, redirect_uri: redirect });
+      const authorization = await auth.handler(
+        new Request(`${origin}/api/auth/oauth2/authorize?${request}`, { headers: { Cookie: cookie } }),
+      );
+      const location = authorization.headers.get("Location");
+      assert.ok(location, await authorization.clone().text());
+      return access?.resolveConsent(new URL(location, origin).search.slice(1));
+    }
+
+    assert.deepEqual(await consentFor(clientId, callback), {
+      callback: "https://client.example",
+      callbackSource: "https://client.example",
+      clientName: "Test calendar client",
+      scopes: [scope, "offline_access"],
+    });
+    const nativeCallbacks = ["com.example.calendar:/oauth/callback", "calendar-app://example.calendar/oauth/callback"];
+    const native = await access.registerClient(new Headers({ Cookie: cookie }), {
+      name: "Native calendar client",
+      native: true,
+      redirectURIs: nativeCallbacks,
+    });
+    const nativeConsents = await Promise.all(nativeCallbacks.map((redirect) => consentFor(native.clientId, redirect)));
+    assert.deepEqual(
+      nativeConsents.map((consent) => [consent?.callback, consent?.callbackSource]),
+      [
+        ["com.example.calendar:/oauth/callback", "com.example.calendar:"],
+        ["calendar-app://example.calendar/oauth/callback", "calendar-app:"],
+      ],
+    );
+
     async function approve(): Promise<string> {
       const authorization = await auth.handler(
         new Request(`${origin}/api/auth/oauth2/authorize?${params}`, { headers: { Cookie: cookie } }),

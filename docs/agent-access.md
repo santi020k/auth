@@ -38,11 +38,14 @@ With the default `/api/auth` base path, wire the following routes. Keep the exis
 | `GET /.well-known/oauth-protected-resource/api/mcp`    | `auth.agentAccess.resourceMetadata()`                         |
 | `POST /api/mcp`                                        | Authorize the request, then run the consumer's MCP transport. |
 
-The browser login passes the signed authorization query as `oauth_query` when submitting sign-in. On the consent
-page, require the browser session and use `resolveConsent` to verify the signed query before displaying the registered
-client name, callback origin, and requested scopes. Forward the decision and signed query to
-`POST /api/auth/oauth2/consent` from the app origin, then follow the provider's callback. Treat dynamically registered
-client names as self-reported.
+The browser login passes the signed authorization query as `oauth_query` when submitting an email-code sign-in. A
+passkey sign-in cannot carry it, so after one, return the browser to `/api/auth/oauth2/authorize` with the original
+request parameters; the provider validates the request again. On the consent page, require the browser session and use
+`resolveConsent` to verify the signed query before displaying the registered client name, the `callback`, and the
+requested scopes. `callback` is a web callback's origin or a native app's private-use callback, such as
+`com.example.app:/oauth/callback`. Add `callbackSource`, not `callback`, to the page's CSP `form-action`. Forward the
+decision and signed query to `POST /api/auth/oauth2/consent` from the app origin, keep any `Set-Cookie` headers from
+that response, and follow the provider's callback. Treat dynamically registered client names as self-reported.
 
 Leave public client registration disabled for managed installations. After checking the administrator's permission
 and the request origin, use the server-only `registerClient(headers, options)` method to provision a public PKCE client

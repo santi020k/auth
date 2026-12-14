@@ -67,13 +67,16 @@ export function createAgentActionApprovals(options: ActionApprovalOptions): Auth
       const hash = await storedTokenHash(grant.tokenValue);
       const [, inserted] = await database.batch([
         database.prepare(`DELETE FROM ${table} WHERE expiresAt <= ?`).bind(now),
+        // Recheck the client and the expiry when D1 runs the insert, with the same rules as review, so a draft that
+        // returns an ID can always be reviewed.
         database
           .prepare(
             `INSERT INTO ${table} (id, tokenId, clientId, resource, scope, details, expiresAt)
-          SELECT ?, id, clientId, ?, ?, ?, ? FROM ${tokens}
-          WHERE token = ? AND revoked IS NULL AND sessionId IS NOT NULL AND ? > ?`,
+          SELECT ?, t.id, t.clientId, ?, ?, ?, ? FROM ${tokens} t JOIN ${clients} c ON c.clientId = t.clientId
+          WHERE t.token = ? AND t.revoked IS NULL AND t.sessionId IS NOT NULL AND COALESCE(c.disabled, 0) = 0
+            AND ? > unixepoch('subsec') * 1000`,
           )
-          .bind(id, resource, scope, payload, expiresAt, hash, expiresAt, now),
+          .bind(id, resource, scope, payload, expiresAt, hash, expiresAt),
       ]);
       return inserted?.meta.changes === 1 ? { id } : new Response(null, { status: 403 });
     },

@@ -33,7 +33,16 @@ export interface AuthAgentPrincipal {
 
 export interface AuthAgentConsent {
   clientName: string;
-  callbackOrigin: string;
+  /**
+   * Where the authorization code goes, for display: a web callback's origin, or a native app's private-use callback
+   * (such as `com.example.app:/oauth/callback`) without its query.
+   */
+  callback: string;
+  /**
+   * CSP source a consent page adds to `form-action` so the approval can redirect to the callback: the web origin, or
+   * the native app's scheme (such as `com.example.app:`). Use `callback`, not this value, in the page text.
+   */
+  callbackSource: string;
   scopes: readonly string[];
 }
 
@@ -97,6 +106,17 @@ function isSupportedRegistration(metadata: unknown): boolean {
     (typeof metadata.token_endpoint_auth_method === "string" &&
       CLIENT_AUTH_METHODS.includes(metadata.token_endpoint_auth_method))
   );
+}
+
+/** Better Auth validated the callback at registration and signed it into the consent query. */
+function describeCallback(callback: URL): Pick<AuthAgentConsent, "callback" | "callbackSource"> {
+  if (callback.protocol === "https:" || callback.protocol === "http:") {
+    return { callback: callback.origin, callbackSource: callback.origin };
+  }
+  // A private-use callback has no web origin (`URL.origin` is "null"), so show the scheme, host, and path that identify
+  // the receiving app.
+  const host = callback.host ? `//${callback.host}` : "";
+  return { callback: callback.protocol + host + callback.pathname, callbackSource: callback.protocol };
 }
 
 function isAgentResource(request: Request, resource: string, origin: string): boolean {
@@ -359,10 +379,9 @@ export function configureAgentAccess(
           if (!clientId || !redirectURI || params.get("resource") !== resource) return null;
           const client = await (await provider()).getClient(clientId);
           if (!client || client.disabled) return null;
-          const callback = new URL(redirectURI);
           return {
             clientName: client.name || clientId,
-            callbackOrigin: callback.origin,
+            ...describeCallback(new URL(redirectURI)),
             scopes: (params.get("scope") ?? "").split(" ").filter(Boolean),
           };
         },

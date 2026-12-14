@@ -15,10 +15,13 @@ export const playgroundAgentOptions = {
   scopes: ["playground:read", invitationScope],
 } as const satisfies AuthAgentOptions;
 
-function consentRedirect(result: unknown, origin: string): URL | null {
+/** Follow the provider's answer only to the callback the user just reviewed. */
+async function consentRedirect(response: Response, origin: string, callbackSource: string): Promise<URL | null> {
+  const result: unknown = response.ok ? await response.json().catch(() => null) : null;
   if (!result || typeof result !== "object" || !("url" in result) || typeof result.url !== "string") return null;
   const url = new URL(result.url, origin);
-  return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+  const source = url.protocol === "https:" || url.protocol === "http:" ? url.origin : url.protocol;
+  return source === callbackSource ? url : null;
 }
 
 export function createPlaygroundAgentRoutes<E extends Env>(
@@ -48,10 +51,9 @@ export function createPlaygroundAgentRoutes<E extends Env>(
     const query = new URL(context.req.url).search.slice(1);
     const consent = await auth.agentAccess.resolveConsent(query);
     if (!consent) return context.text("This authorization request is invalid or expired.", 400);
-    if (!/^https?:\/\//u.test(consent.callbackOrigin)) return context.text("Unsupported callback URL.", 400);
     context.header(
       "Content-Security-Policy",
-      `default-src 'none'; style-src 'self'; form-action 'self' ${consent.callbackOrigin}; frame-ancestors 'none'; base-uri 'none'`,
+      `default-src 'none'; style-src 'self'; form-action 'self' ${consent.callbackSource}; frame-ancestors 'none'; base-uri 'none'`,
     );
     context.header("Referrer-Policy", "same-origin");
     return context.html(
@@ -71,7 +73,7 @@ export function createPlaygroundAgentRoutes<E extends Env>(
                 approving.
               </p>
               <section class="panel" aria-label="Access request">
-                <p>Callback origin <code>${consent.callbackOrigin}</code></p>
+                <p>Callback <code>${consent.callback}</code></p>
                 <ul>
                   ${consent.scopes.map((scope) => html`<li><code>${scope}</code></li>`)}
                 </ul>
@@ -94,6 +96,8 @@ export function createPlaygroundAgentRoutes<E extends Env>(
     if (typeof query !== "string" || (decision !== "allow" && decision !== "deny")) {
       return context.text("Invalid consent decision.", 400);
     }
+    const consent = await auth.agentAccess.resolveConsent(query);
+    if (!consent) return context.text("This authorization request is invalid or expired.", 400);
 
     const headers = new Headers(context.req.raw.headers);
     headers.delete("Content-Length");
@@ -106,7 +110,9 @@ export function createPlaygroundAgentRoutes<E extends Env>(
         method: "POST",
       }),
     );
-    const redirect = response.ok ? consentRedirect(await response.json().catch(() => null), auth.policy.origin) : null;
+    // Better Auth may refresh the session during this request; keep its cookies on whichever answer follows.
+    for (const cookie of response.headers.getSetCookie()) context.header("Set-Cookie", cookie, { append: true });
+    const redirect = await consentRedirect(response, auth.policy.origin, consent.callbackSource);
     return redirect
       ? context.redirect(redirect.href, 303)
       : context.text("This authorization request could not be completed.", 400);

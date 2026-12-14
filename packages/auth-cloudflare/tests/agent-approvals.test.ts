@@ -33,7 +33,7 @@ void it("expires pending approvals and commits a single decision with the applic
     const origin = "https://app.example";
     const scope = "invitation:draft";
     const resource = origin + "/mcp";
-    const tokenExpiry = Date.now() + 60_000;
+    let tokenExpiry = Date.now() + 60_000;
     const approvals = createAgentActionApprovals({
       authenticate: () => Promise.resolve({ tokenValue, expiresAt: tokenExpiry }),
       browserSession: (cookie) => Promise.resolve({ id: cookie, userId: "owner" }),
@@ -82,6 +82,26 @@ void it("expires pending approvals and commits a single decision with the applic
     assert.ok(await approvals.review(review, invalid, scope));
     assert.equal(await approvals.decide(post, invalid, scope, "deny"), true);
     assert.equal(await approvals.decide(post, invalid, scope, "approve"), false);
+
+    const validExpiry = tokenExpiry;
+    await database.prepare("UPDATE oauthClient SET disabled = 1").run();
+    const disabledClient = await approvals.request(new Request(resource), scope, draft);
+    assert.ok(disabledClient instanceof Response);
+    assert.equal(disabledClient.status, 403);
+    await database.prepare("UPDATE oauthClient SET disabled = 0").run();
+
+    // The bearer expires after the request captured its time but before D1 runs the insert.
+    const realNow = Date.now;
+    Date.now = () => realNow() - 10_000;
+    try {
+      tokenExpiry = realNow() - 1_000;
+      const expiredBearer = await approvals.request(new Request(resource), scope, draft);
+      assert.ok(expiredBearer instanceof Response);
+      assert.equal(expiredBearer.status, 403);
+    } finally {
+      Date.now = realNow;
+      tokenExpiry = validExpiry;
+    }
 
     const revoked = await create();
     await database.prepare("UPDATE oauthAccessToken SET revoked = 1").run();
