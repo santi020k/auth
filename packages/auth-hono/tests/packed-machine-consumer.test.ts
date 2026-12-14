@@ -19,6 +19,33 @@ function packResult(value: unknown): PackResult {
   return { filename: value.filename };
 }
 
+interface VersionManifest {
+  peerDependencies?: Record<string, string>;
+  version?: string;
+}
+
+function commandError(error: unknown, label: string): Error {
+  if (typeof error === "object" && error !== null) {
+    const stderr = "stderr" in error && typeof error.stderr === "string" ? error.stderr : "";
+    const stdout = "stdout" in error && typeof error.stdout === "string" ? error.stdout : "";
+    if (stderr || stdout) return new Error([label, stderr, stdout].filter(Boolean).join("\n"), { cause: error });
+  }
+  return new Error(label, { cause: error });
+}
+
+async function readManifest(path: string): Promise<VersionManifest> {
+  return JSON.parse(await readFile(path, "utf8")) as VersionManifest;
+}
+
+/** The lowest Hono the published peer range accepts, then the Hono the workspace tests run against. */
+async function supportedHonoVersions(packageDirectory: string): Promise<string[]> {
+  const peerRange = (await readManifest(resolve(packageDirectory, "package.json"))).peerDependencies?.hono ?? "";
+  const minimum = /^>=(\d+\.\d+\.\d+)\s/u.exec(peerRange)?.[1];
+  const workspace = (await readManifest(resolve(packageDirectory, "node_modules/hono/package.json"))).version;
+  if (!minimum || !workspace) throw new Error("packed_machine_consumer_hono_versions_unreadable");
+  return [...new Set([minimum, workspace])];
+}
+
 async function pack(packageDirectory: string, destination: string): Promise<string> {
   const { stdout } = await execFileAsync("pnpm", ["pack", "--pack-destination", destination, "--json"], {
     cwd: packageDirectory,
@@ -27,7 +54,7 @@ async function pack(packageDirectory: string, destination: string): Promise<stri
 }
 
 void describe("packed machine-auth consumer", () => {
-  void it("installs and typechecks the public machine and Hono contracts outside the workspace", async () => {
+  void it("installs, typechecks, and runs the public Hono contracts on the lowest and current supported Hono", async () => {
     const honoDirectory = process.cwd();
     const machineDirectory = resolve(honoDirectory, "../auth-machine");
     const temporaryDirectory = await mkdtemp(resolve(tmpdir(), "auth-machine-consumer-"));
@@ -39,11 +66,6 @@ void describe("packed machine-auth consumer", () => {
       await writeFile(
         resolve(temporaryDirectory, "package.json"),
         JSON.stringify({ name: "auth-machine-clean-consumer", private: true, type: "module" }),
-      );
-      await execFileAsync(
-        "npm",
-        ["install", "--ignore-scripts", "--no-audit", "--no-fund", machineTarball, honoTarball, "hono@4.13.16"],
-        { cwd: temporaryDirectory },
       );
       await writeFile(
         resolve(temporaryDirectory, "tsconfig.json"),
@@ -80,9 +102,78 @@ void rotateMachineCredential(record, {
 });
 `,
       );
-      await execFileAsync(resolve(honoDirectory, "node_modules/.bin/tsc"), ["--project", "tsconfig.json"], {
-        cwd: temporaryDirectory,
-      });
+      await writeFile(
+        resolve(temporaryDirectory, "runtime.mjs"),
+        `import assert from "node:assert/strict";
+import { createHonoAuthCors, createRequireHonoAuth, createRequireHonoMachineAuth } from "@santi020k/auth-hono";
+import { Hono } from "hono";
+
+const app = new Hono();
+app.use("*", createHonoAuthCors({ allowedOrigins: ["https://app.example.com"] }));
+app.get(
+  "/session",
+  createRequireHonoAuth({
+    createAuth: () => ({
+      handler: () => Promise.resolve(new Response(null, { status: 404 })),
+      resolveSession: (headers) => Promise.resolve(headers.get("Cookie") === "session=valid" ? { email: "owner@example.com", userId: "owner-id" } : null),
+    }),
+  }),
+  (context) => context.json({ ok: true }),
+);
+app.get(
+  "/machine",
+  createRequireHonoMachineAuth({ requiredScopes: ["reports:read"], resolveCredential: () => null }),
+  (context) => context.json({ ok: true }),
+);
+
+const browser = { Origin: "https://app.example.com" };
+const signedOut = await app.request("https://api.example.com/session", { headers: browser });
+assert.equal(signedOut.status, 401);
+assert.equal(signedOut.headers.get("Access-Control-Allow-Origin"), "https://app.example.com");
+const signedIn = await app.request("https://api.example.com/session", { headers: { ...browser, Cookie: "session=valid" } });
+assert.equal(signedIn.status, 200);
+assert.equal(signedIn.headers.get("Access-Control-Allow-Credentials"), "true");
+const foreign = await app.request("https://api.example.com/session", { headers: { Origin: "https://other.example.com" } });
+assert.equal(foreign.status, 403);
+const machine = await app.request("https://api.example.com/machine");
+assert.equal(machine.status, 401);
+assert.equal(machine.headers.get("Cache-Control"), "no-store");
+`,
+      );
+      for (const [index, honoVersion] of (await supportedHonoVersions(honoDirectory)).entries()) {
+        try {
+          await execFileAsync(
+            "npm",
+            [
+              "install",
+              "--ignore-scripts",
+              "--no-audit",
+              "--no-fund",
+              ...(index === 0 ? [machineTarball, honoTarball] : []),
+              `hono@${honoVersion}`,
+            ],
+            { cwd: temporaryDirectory, timeout: 180_000 },
+          );
+        } catch (error: unknown) {
+          throw commandError(error, `npm install failed with Hono ${honoVersion}`);
+        }
+        assert.equal(
+          (await readManifest(resolve(temporaryDirectory, "node_modules/hono/package.json"))).version,
+          honoVersion,
+        );
+        try {
+          await execFileAsync(resolve(honoDirectory, "node_modules/.bin/tsc"), ["--project", "tsconfig.json"], {
+            cwd: temporaryDirectory,
+          });
+        } catch (error: unknown) {
+          throw commandError(error, `Type check failed with Hono ${honoVersion}`);
+        }
+        try {
+          await execFileAsync(process.execPath, ["runtime.mjs"], { cwd: temporaryDirectory });
+        } catch (error: unknown) {
+          throw commandError(error, `Runtime check failed with Hono ${honoVersion}`);
+        }
+      }
     } finally {
       await rm(temporaryDirectory, { force: true, recursive: true });
     }

@@ -25,7 +25,7 @@
 Small Hono adapters for mounting an auth handler, resolving a session, and protecting routes. The adapter does not choose
 paths, redirects, authorization roles, or the consumer's context-variable shape.
 
-Hono is a peer dependency (`>=4.13.16 <5`) so a consumer has one `Context` and `HonoRequest` type identity. Do not add a
+Hono is a peer dependency (`>=4.13.16 <6`, Hono 4 or 5) so a consumer has one `Context` and `HonoRequest` type identity. Do not add a
 second runtime Hono copy through this package.
 
 ## Usage

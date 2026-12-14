@@ -205,7 +205,9 @@ consumer wants them removed immediately.
   enabling the connector. Action approvals also require their own migration. Establish scope, consent, and revocation
   behavior on the consumer's real origin before rolling it out. See the [agent access guide](agent-access.md).
 - The published packages support Node.js 22.22.3 and later, and the workspace tooling requires Node.js 22.23.4 or later.
-  Better Auth, its passkey plugin, and the OAuth provider use 1.7.29. Hono peers require at least 4.13.16.
+  Better Auth, its passkey plugin, and the OAuth provider use 1.7.30. Hono peers accept 4.13.16 or later, including
+  Hono 5. Hono 5 is ESM-only; consumers on it need TypeScript `moduleResolution` set to `bundler`, `node16`, or
+  `nodenext`, and import runtime adapters from their `@hono/*` packages.
 
 For a consumer rollback, disable agent routing and revoke affected grants, then return to the previous exact package
 pin. Keep the additive tables and migration history. For a native rollback, plan another session cutover to prevent

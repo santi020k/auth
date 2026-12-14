@@ -39,7 +39,7 @@
     "typescript": "catalog:"
   },
   "peerDependencies": {
-    "hono": ">=4.13.16 <5"
+    "hono": ">=4.13.16 <6"
   },
   "engines": {
     "node": ">=22.22.3"
