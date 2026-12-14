@@ -113,13 +113,15 @@ export async function exerciseAgentConnector(page: Page, callback: string): Prom
   });
 
   const consentURL = /\/api\/dev\/agent\/consent\?/u;
-  const openConsent = async (signIn = false) => {
+  const openConsent = async (signIn?: "code" | "passkey") => {
     await page.goto(`/api/auth/oauth2/authorize?${parameters}`);
-    if (signIn) {
-      await expect(page).toHaveURL(/\/\?[^#]+sig=/u);
+    if (signIn) await expect(page).toHaveURL(/\/\?[^#]+sig=/u);
+    if (signIn === "code") {
       await page.getByRole("button", { name: "Generate local code" }).click();
       await expect(page.locator("#status")).toHaveText("Code generated locally and filled in.");
       await page.getByRole("button", { name: "Verify code" }).click();
+    } else if (signIn === "passkey") {
+      await page.getByRole("button", { name: "Use passkey" }).click();
     }
     await expect(page).toHaveURL(consentURL);
     await expect(page.getByText(/Playground test agent requests access/u)).toBeVisible();
@@ -157,7 +159,7 @@ export async function exerciseAgentConnector(page: Page, callback: string): Prom
   expect(rejectedOrigin.status()).toBe(403);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.locator("#session")).toHaveText("Signed out");
-  await openConsent(true);
+  await openConsent("code");
   await expect(page.getByRole("button", { name: "Approve" })).toHaveCSS("border-radius", "8px");
   await page.getByRole("button", { name: "Deny" }).click();
   await expect(page).toHaveURL(/error=access_denied/u);
@@ -219,7 +221,7 @@ export async function exerciseAgentConnector(page: Page, callback: string): Prom
   expect((await refresh(beforeSignOut.refresh_token ?? "")).status()).toBe(400);
 
   parameters.set("prompt", "consent");
-  await openConsent(true);
+  await openConsent("passkey");
   const reconnected = await exchange();
   await page.goto("/");
   return reconnected.access_token;

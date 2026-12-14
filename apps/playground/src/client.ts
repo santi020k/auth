@@ -81,6 +81,25 @@ async function signInForAgent(query: string): Promise<void> {
   window.location.assign(redirect.href);
 }
 
+/** Parameters Better Auth adds when it signs an authorization request into the login page URL. */
+const SIGNED_QUERY_PARAMS = ["sig", "exp", "ba_iat", "ba_param", "ba_pl"];
+
+/**
+ * After a passkey sign-in, return to the authorization request that sent the user here. The authorize endpoint checks
+ * the client, callback, PKCE challenge, and resource again, so the signature is not needed.
+ */
+function resumeAgentAuthorization(): boolean {
+  const query = new URLSearchParams(window.location.search);
+  if (!query.has("sig") || !query.has("client_id")) return false;
+  for (const name of SIGNED_QUERY_PARAMS) query.delete(name);
+  // The user just signed in, so drop a login prompt, as Better Auth does after an email-code sign-in.
+  const prompts = (query.get("prompt") ?? "").split(" ").filter((prompt) => prompt !== "" && prompt !== "login");
+  if (prompts.length > 0) query.set("prompt", prompts.join(" "));
+  else query.delete("prompt");
+  window.location.assign(`/api/auth/oauth2/authorize?${query}`);
+  return true;
+}
+
 requiredElement(document.getElementById("request-code")).addEventListener("submit", (event) => {
   event.preventDefault();
   void run(async () => {
@@ -134,6 +153,7 @@ requiredElement(document.getElementById("add-passkey")).addEventListener("click"
 requiredElement(document.getElementById("use-passkey")).addEventListener("click", () => {
   void run(async () => {
     unwrapAuthResult(await authClient.signInWithPasskey({ autoFill: false }));
+    if (resumeAgentAuthorization()) return "Opening the agent consent screen…";
     return "Signed in with a passkey.";
   });
 });
