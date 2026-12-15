@@ -1,5 +1,12 @@
 # @santi020k/auth-hono
 
+## 0.8.0
+
+### Patch Changes
+
+- Accept Hono 4.13.16 or newer, including Hono 5.
+- @santi020k/auth-machine@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes

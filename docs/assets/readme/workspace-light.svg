@@ -1,22 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="220" viewBox="0 0 1200 220" role="img" aria-labelledby="readme-title readme-description">
-  <title id="readme-title">santi020k auth — Shared authentication. Application-owned boundaries.</title>
-  <desc id="readme-description">Email Codes · Passkeys · Cloudflare. Decorative boundary illustration in the project's existing palette.</desc>
-  <!-- README artwork. Palette and naming follow this repository's existing brand sources. -->
-  <rect x="1" y="1" width="1198" height="218" rx="22" fill="#f5f7f1" stroke="#246548" stroke-opacity=".24"/>
-  <path d="M778 25V195" stroke="#246548" stroke-opacity=".16"/>
-  <g fill="none" stroke="#246548" stroke-opacity=".07"><circle cx="1025" cy="110" r="205"/><circle cx="1025" cy="110" r="238"/></g>
-  <svg x="48" y="30" width="38" height="38" viewBox="0 0 64 64" aria-hidden="true">
-  <rect width="64" height="64" rx="16" fill="#1d4f3b"/>
-  <path d="M20 31v-7c0-7 5-12 12-12s12 5 12 12v7" fill="none" stroke="#f5f7f1" stroke-width="6" stroke-linecap="round"/>
-  <rect x="14" y="28" width="36" height="26" rx="8" fill="#f5f7f1"/>
-  <path d="M32 35a5 5 0 0 0-2.5 9.33V48h5v-3.67A5 5 0 0 0 32 35Z" fill="#1d4f3b"/>
-</svg>
-  <g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif"><text x="100" y="59" font-size="13" letter-spacing="1.3" fill="#246548">EMAIL CODES · PASSKEYS · CLOUDFLARE</text><text x="48" y="120" font-size="38" font-weight="700" letter-spacing="-1" fill="#142b22">santi020k auth</text><text x="50" y="162" font-size="21" fill="#142b22">Shared authentication. Application-owned boundaries.</text></g>
-  <g transform="translate(903 10) scale(.68)" stroke-linecap="round" stroke-linejoin="round"><path d="M70 55H230L150 145 230 235H70L150 145Z" fill="none" stroke="#246548" stroke-width="2"/>
-<rect x="30" y="15" width="240" height="260" rx="100" fill="none" stroke="#246548" stroke-width="3"/><circle cx="150" cy="145" r="76" fill="none" stroke="#dca878" stroke-width="2" stroke-dasharray="5 10"/>
-<circle cx="70" cy="55" r="9" fill="#f5f7f1" stroke="#246548" stroke-width="3"/>
-<circle cx="230" cy="55" r="9" fill="#f5f7f1" stroke="#dca878" stroke-width="3"/>
-<circle cx="150" cy="145" r="13" fill="#246548" stroke="#246548" stroke-width="3"/>
-<circle cx="70" cy="235" r="9" fill="#f5f7f1" stroke="#dca878" stroke-width="3"/>
-<circle cx="230" cy="235" r="9" fill="#f5f7f1" stroke="#246548" stroke-width="3"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="220" viewBox="0 0 1200 220" role="img" aria-labelledby="readme-title readme-description">
+  <title id="readme-title">Auth by santi020k — Shared authentication. Application-owned boundaries.</title>
+  <desc id="readme-description">Email Codes · Passkeys · Cloudflare. The Auth symbol repeats in fine outlines around a coral dot.</desc>
+  <rect x="1" y="1" width="1198" height="218" rx="22" fill="#f3f6f2" stroke="#14665c" stroke-opacity=".24"/>
+  <path d="M778 25V195" stroke="#14665c" stroke-opacity=".16"/>
+  <svg x="48" y="70" width="171" height="44" viewBox="0 0 140 36" aria-hidden="true">
+    <g transform="translate(-5.6 -4.4) scale(.8)" fill="#142e30">
+      <path id="arcs" d="M7 38.5V28A21 21 0 0 1 28 7h10.5A10.5 10.5 0 0 1 28 17.5A10.5 10.5 0 0 0 17.5 28A10.5 10.5 0 0 1 7 38.5ZM49 17.5V28A21 21 0 0 1 28 49H17.5A10.5 10.5 0 0 1 28 38.5A10.5 10.5 0 0 0 38.5 28A10.5 10.5 0 0 1 49 17.5Z"/>
+      <circle fill="#d6532e" cx="28" cy="28" r="7"/>
+    </g>
+    <g fill="#142e30" transform="translate(44 1)">
+      <path d="M0 31.5 8.8 8.2C10 4.9 12.8 3 16.4 3H19l10.7 28.5h-7l-2.1-6H11.6a5.5 5.5 0 0 1 5.5-5.5h1.6l-3.9-11.2-7.9 22.7Z"/>
+      <path d="M31.2 10h6.5v11.4c0 3 1.5 4.9 4.2 4.9 2.9 0 4.7-1.9 4.7-5.2V10H53v21.5h-6.2v-3.3C45.4 30.6 42.9 32 39.6 32c-5.2 0-8.4-3.4-8.4-9Z"/>
+      <path d="M56.5 10A6.5 6.5 0 0 1 63 3.5V10h8a5.5 5.5 0 0 1-5.5 5.5H63v7.2c0 2.1 1 3.2 3.2 3.2H71v5.6h-5.5c-5.7 0-9-3-9-8.8Z"/>
+      <path d="M74 1h6.4v12c1.5-2.3 4-3.5 7.2-3.5 5.2 0 8.4 3.4 8.4 9v13h-6.5V20.1c0-3.1-1.5-4.9-4.2-4.9-3 0-4.9 2-4.9 5.2v11.1H74Z"/>
+    </g>
+  </svg>
+  <g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif"><text x="48" y="51" font-size="13" letter-spacing="1.3" fill="#14665c">EMAIL CODES · PASSKEYS · CLOUDFLARE</text><text x="48" y="136" font-size="17" font-weight="600" fill="#142e30">by santi020k</text><text x="50" y="173" font-size="21" fill="#142e30">Shared authentication. Application-owned boundaries.</text></g>
+  <g transform="translate(989 110)" fill="none" stroke="#14665c" aria-hidden="true">
+    <use xlink:href="#arcs" transform="scale(3.5) translate(-28 -28)" stroke-opacity="0.95" stroke-width="0.457"/>
+    <use xlink:href="#arcs" transform="scale(3.89) translate(-28 -28)" stroke-opacity="0.83" stroke-width="0.411"/>
+    <use xlink:href="#arcs" transform="scale(4.28) translate(-28 -28)" stroke-opacity="0.72" stroke-width="0.374"/>
+    <use xlink:href="#arcs" transform="scale(4.67) translate(-28 -28)" stroke-opacity="0.60" stroke-width="0.343"/>
+    <use xlink:href="#arcs" transform="scale(5.06) translate(-28 -28)" stroke-opacity="0.49" stroke-width="0.316"/>
+    <use xlink:href="#arcs" transform="scale(5.45) translate(-28 -28)" stroke-opacity="0.37" stroke-width="0.294"/>
+    <use xlink:href="#arcs" transform="scale(5.84) translate(-28 -28)" stroke-opacity="0.26" stroke-width="0.274"/>
+    <use xlink:href="#arcs" transform="scale(6.23) translate(-28 -28)" stroke-opacity="0.14" stroke-width="0.257"/>
+    <circle r="24.5" fill="#d6532e" stroke="none"/>
+  </g>
 </svg>

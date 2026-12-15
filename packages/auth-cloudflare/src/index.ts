@@ -1,19 +1,25 @@
 import { passkey } from "@better-auth/passkey";
-import type { D1Database } from "@cloudflare/workers-types";
+import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { APIError, betterAuth, type BetterAuthOptions } from "better-auth";
+import { makeSignature } from "better-auth/crypto";
 import { bearer, captcha, emailOTP } from "better-auth/plugins";
 
+import { type AuthAgentAccess, type AuthAgentOptions, configureAgentAccess, prepareAgentRequest } from "./agent.js";
+import { createNativeSessionTransport } from "./native-session.js";
 import { isPasskeyAuthenticationUserVerified, isPasskeyRegistrationUserVerified } from "./passkey-verification.js";
+import { type AuthTableNames, resolveAuthTableNames } from "./tables.js";
+
+export type { AuthAgentAccess, AuthAgentConsent, AuthAgentOptions, AuthAgentPrincipal } from "./agent.js";
+export type { AuthAgentAction, AuthAgentActionApprovals } from "./agent-approvals.js";
+export { type AuthTableNames, resolveAuthTableNames } from "./tables.js";
 
 const DEFAULT_SESSION_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
 const DEFAULT_SESSION_UPDATE_AGE_SECONDS = 24 * 60 * 60;
 const DEFAULT_RATE_LIMIT_RETENTION_SECONDS = 24 * 60 * 60;
 const MAX_EMAIL_LENGTH = 254;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
-const TABLE_PREFIX_PATTERN = /^[a-z][a-z0-9_]{0,30}$/u;
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const CORS_METHODS = new Set(["GET", "HEAD", "POST"]);
-const CORS_HEADERS = new Set(["content-type"]);
 
 /**
  * Header a native (iOS, Android, desktop) client sends to opt into bearer sessions. Browsers cannot
@@ -27,40 +33,10 @@ export const NATIVE_AUTH_TOKEN_HEADER = "set-auth-token";
 const NATIVE_UNSAFE_PATHS = ["/email-otp/send-verification-otp", "/sign-in/email-otp", "/sign-out"] as const;
 const NATIVE_SAFE_PATHS = ["/get-session"] as const;
 
-export interface AuthTableNames {
-  account: string;
-  passkey: string;
-  rateLimit: string;
-  session: string;
-  user: string;
-  verification: string;
-}
-
-/**
- * Resolves the table names needed at runtime without making the already-public
- * package depend on the still-private migration package. Contract tests keep
- * this result aligned with `@santi020k/auth-migrations`.
- */
-export function resolveAuthTableNames(tablePrefix?: string): AuthTableNames {
-  let prefix = "";
-  if (tablePrefix !== undefined && tablePrefix !== "") {
-    if (!TABLE_PREFIX_PATTERN.test(tablePrefix)) throw new Error("auth_table_prefix_invalid");
-    prefix = `${tablePrefix}_`;
-  }
-  return {
-    account: `${prefix}account`,
-    passkey: `${prefix}passkey`,
-    rateLimit: `${prefix}rateLimit`,
-    session: `${prefix}session`,
-    user: `${prefix}user`,
-    verification: `${prefix}verification`,
-  };
-}
-
 /**
  * Better Auth's own rate limiter never runs for a request this package rejects before
- * calling `auth.handler` (an unauthorized email must never reach it, so no OTP row gets
- * created for an address that will never receive one). Without an independent limit here,
+ * calling `auth.handler` (an unauthorized address never reaches the send route, so no code is
+ * stored for an address that will never receive one). Without an independent limit here,
  * that rejection path — which still calls the consumer's `authorizeEmail`, a D1 lookup for
  * multi-user consumers — would accept unlimited requests per IP. This backstop is deliberately
  * more generous than Better Auth's own tight per-path special rules (window 60s, max 3): those
@@ -70,6 +46,22 @@ export function resolveAuthTableNames(tablePrefix?: string): AuthTableNames {
 const PRE_AUTH_RATE_LIMIT_WINDOW_SECONDS = 60;
 const PRE_AUTH_RATE_LIMIT_MAX = 20;
 const NO_TRUSTED_IP_KEY = "no-trusted-ip";
+const EMAIL_OTP_SEND_PATH = "/email-otp/send-verification-otp";
+const EMAIL_OTP_SIGN_IN_PATH = "/sign-in/email-otp";
+/**
+ * Email-OTP routes this policy never uses: passwords are disabled and email changes are not offered. Each
+ * one would otherwise answer an approved address from Better Auth and an unapproved one from the
+ * pre-check, which tells a caller which addresses have accounts.
+ */
+const UNUSED_EMAIL_OTP_PATHS = [
+  "/email-otp/check-verification-otp",
+  "/email-otp/verify-email",
+  "/email-otp/request-password-reset",
+  "/forget-password/email-otp",
+  "/email-otp/reset-password",
+  "/email-otp/request-email-change",
+  "/email-otp/change-email",
+] as const;
 
 export interface AuthEmail {
   email: string;
@@ -109,6 +101,7 @@ export type AuthSecurityEvent =
   | { email: string; path: string; type: "credentials_rejected" }
   | { email: string; type: "email_otp_delivery_failed" }
   | { email: string; type: "email_otp_delivery_suppressed" }
+  | { type: "email_otp_issuance_failed" }
   | { email: string; type: "email_otp_requested" }
   | { revokedSessions: number; type: "emergency_lockout"; userId: string }
   | { origin: string | null; path: string; type: "request_origin_rejected" }
@@ -153,6 +146,7 @@ export interface AuthTurnstileOptions {
 }
 
 interface AuthRuntimeOptions {
+  agentAccess?: AuthAgentOptions;
   database: D1Database;
   onSecurityEvent?: AuthSecurityEventListener;
   sendVerificationOTP(email: AuthEmail): Promise<void>;
@@ -172,6 +166,7 @@ export interface AuthPolicy {
   emailOtpRateLimit: AuthEmailOtpRateLimit;
   /** Whether native bearer-session clients are accepted. Absent means false. */
   nativeClients?: boolean;
+  turnstileEnabled?: boolean;
   origin: string;
   relyingPartyId: string;
   secureCookies: boolean;
@@ -212,7 +207,8 @@ interface StoredAuthSessionSummary {
 }
 
 interface AuthInstance<TPolicy extends AuthPolicy> {
-  /** Revokes every session for `userId` immediately and reports an `emergency_lockout` event. Returns the count revoked. */
+  agentAccess?: AuthAgentAccess;
+  /** Revokes sessions and enabled agent grants together, reports `emergency_lockout`, and returns the session count. */
   emergencyLockout(userId: string): Promise<number>;
   handler(request: Request): Promise<Response>;
   /** Lists `userId`'s active sessions, newest first. */
@@ -261,6 +257,21 @@ function genericEmailResponse(): Response {
     {
       headers: { "Cache-Control": "no-store" },
       status: 200,
+    },
+  );
+}
+
+/**
+ * Better Auth's own answer to a wrong email code. Every failed email-code sign-in returns it, so an
+ * unapproved address, a wrong, expired, or exhausted code, and Better Auth's own sign-in limit look the same.
+ * The per-IP pre-authentication limit runs before the address is read and keeps its 429.
+ */
+function invalidSignInCodeResponse(): Response {
+  return Response.json(
+    { code: "INVALID_OTP", message: "Invalid OTP" },
+    {
+      headers: { "Cache-Control": "no-store" },
+      status: 400,
     },
   );
 }
@@ -453,6 +464,7 @@ function resolveAuthPolicy(options: BaseAuthPolicyOptions): AuthPolicy {
     cookiePrefix: normalizeCookiePrefix(options.cookiePrefix),
     emailOtpRateLimit: resolveEmailOtpRateLimit(options.emailOtpRateLimit),
     nativeClients: options.nativeClients === true,
+    ...(options.turnstile ? { turnstileEnabled: true } : {}),
     origin: browserOrigin.origin,
     relyingPartyId: browserOrigin.hostname,
     secureCookies: baseURL.protocol === "https:",
@@ -546,8 +558,14 @@ function isNativePath(policy: AuthPolicy, method: string, path: string): boolean
  * header before Better Auth sees it, so a token cannot reach browser-only routes (passkeys,
  * session inventory, profile changes) by pairing itself with a copied `Origin` header.
  */
-function withoutForeignBearer(policy: AuthPolicy, request: Request): Request {
-  if (policy.nativeClients !== true || isNativeAuthRequest(policy, request)) return request;
+async function sessionRequest(
+  policy: AuthPolicy,
+  request: Request,
+  transport: ReturnType<typeof createNativeSessionTransport>,
+): Promise<Request> {
+  if (!policy.nativeClients) return request;
+  if (isNativeAuthRequest(policy, request))
+    return new Request(request, { headers: await transport.headers(request.headers) });
   if (!request.headers.has("Authorization")) return request;
   const headers = new Headers(request.headers);
   headers.delete("Authorization");
@@ -558,12 +576,19 @@ function withoutForeignBearer(policy: AuthPolicy, request: Request): Request {
  * Keeps each session transport on its own client: native responses lose cookies, and browser
  * responses never expose the bearer token header.
  */
-function shapeSessionTransport(policy: AuthPolicy, request: Request, response: Response): Response {
-  if (policy.nativeClients !== true) return response;
+async function shapeSessionTransport(
+  policy: AuthPolicy,
+  request: Request,
+  response: Response,
+  transport: ReturnType<typeof createNativeSessionTransport>,
+): Promise<Response> {
+  if (!policy.nativeClients) return response;
   const native = isNativeAuthRequest(policy, request);
   const headers = new Headers(response.headers);
   if (native) {
     headers.delete("Set-Cookie");
+    const token = headers.get(NATIVE_AUTH_TOKEN_HEADER);
+    if (token) headers.set(NATIVE_AUTH_TOKEN_HEADER, await transport.seal(token));
   } else {
     headers.delete(NATIVE_AUTH_TOKEN_HEADER);
     const exposed = (headers.get("Access-Control-Expose-Headers") ?? "")
@@ -577,6 +602,7 @@ function shapeSessionTransport(policy: AuthPolicy, request: Request, response: R
 }
 
 function preflightResponse(policy: AuthPolicy, request: Request): Response {
+  const allowedHeaders = policy.turnstileEnabled ? ["content-type", "x-captcha-response"] : ["content-type"];
   const requestedMethod = request.headers.get("Access-Control-Request-Method")?.toUpperCase();
   const requestedHeaders = (request.headers.get("Access-Control-Request-Headers") ?? "")
     .split(",")
@@ -585,23 +611,29 @@ function preflightResponse(policy: AuthPolicy, request: Request): Response {
   if (
     !requestedMethod ||
     !CORS_METHODS.has(requestedMethod) ||
-    requestedHeaders.some((name) => !CORS_HEADERS.has(name))
+    requestedHeaders.some((name) => !allowedHeaders.includes(name))
   ) {
     return errorResponse(403, "request_origin_not_allowed");
   }
   const headers = corsHeaders(policy);
-  headers.set("Access-Control-Allow-Headers", "Content-Type");
+  headers.set("Access-Control-Allow-Headers", allowedHeaders.join(", "));
   headers.set("Access-Control-Allow-Methods", "GET, HEAD, POST");
   headers.set("Access-Control-Max-Age", "600");
   return new Response(null, { headers, status: 204 });
 }
 
-function isRejectedBoundary(policy: AuthPolicy, request: Request, url: URL, path: string): boolean {
+function isRejectedBoundary(
+  policy: AuthPolicy,
+  request: Request,
+  url: URL,
+  path: string,
+  allowMissingOrigin?: boolean,
+): boolean {
   const origin = request.headers.get("Origin");
   if (url.origin !== policy.baseURL || (origin !== null && origin !== policy.origin)) return true;
   const method = request.method.toUpperCase();
   if (isNativeAuthRequest(policy, request)) return !isNativePath(policy, method, path);
-  return !SAFE_METHODS.has(method) && origin !== policy.origin;
+  return !SAFE_METHODS.has(method) && origin !== policy.origin && !(allowMissingOrigin && origin === null);
 }
 
 async function enforceRequestBoundary(
@@ -609,11 +641,12 @@ async function enforceRequestBoundary(
   request: Request,
   path: string,
   emit: AuthSecurityEventListener | undefined,
+  allowMissingOrigin?: boolean,
 ): Promise<Response | null> {
   const method = request.method.toUpperCase();
   const url = new URL(request.url);
   const origin = request.headers.get("Origin");
-  const rejected = isRejectedBoundary(policy, request, url, path);
+  const rejected = isRejectedBoundary(policy, request, url, path, allowMissingOrigin);
   if (!rejected && method === "OPTIONS") {
     if (origin === policy.origin) return preflightResponse(policy, request);
   } else if (!rejected) return null;
@@ -625,18 +658,43 @@ async function enforceRequestBoundary(
   return errorResponse(403, "request_origin_not_allowed");
 }
 
+interface AuthRequestEnforcement {
+  allowMissingOrigin?: boolean | undefined;
+  /** The full handler buffers every code request after the IP check and admits addresses in the background. */
+  codeRequest?: (request: Request) => Promise<Response>;
+  database?: D1Database | undefined;
+  /** Runs security events for unapproved addresses after the response, so they cost no response time. */
+  defer?: ((task: Promise<void>) => void) | undefined;
+  emit?: AuthSecurityEventListener | undefined;
+  /**
+   * Lets an email-code sign-in for an unapproved address continue to Better Auth. No code is ever stored
+   * for such an address, so Better Auth rejects it the same way, with the same work, as a wrong code.
+   */
+  signInReachesProtocol?: boolean | undefined;
+}
+
+async function reportSecurityEvent(enforcement: AuthRequestEnforcement, event: AuthSecurityEvent): Promise<void> {
+  const task = emitSecurityEvent(enforcement.emit, event);
+  if (enforcement.defer) enforcement.defer(task);
+  else await task;
+}
+
 async function rejectUnauthorizedEmail(
   policy: AuthPolicy,
   path: string,
   email: string,
   invalidCredentialsCode: string,
-  emit: AuthSecurityEventListener | undefined,
-): Promise<Response> {
-  if (path === `${policy.basePath}/email-otp/send-verification-otp`) {
-    if (email) await emitSecurityEvent(emit, { email, type: "email_otp_delivery_suppressed" });
+  enforcement: AuthRequestEnforcement,
+): Promise<Response | null> {
+  if (path === policy.basePath + EMAIL_OTP_SEND_PATH) {
+    if (email) await reportSecurityEvent(enforcement, { email, type: "email_otp_delivery_suppressed" });
     return genericEmailResponse();
   }
-  if (email) await emitSecurityEvent(emit, { email, path, type: "credentials_rejected" });
+  if (path === policy.basePath + EMAIL_OTP_SIGN_IN_PATH) {
+    if (email) await reportSecurityEvent(enforcement, { email, path, type: "credentials_rejected" });
+    return enforcement.signInReachesProtocol ? null : invalidSignInCodeResponse();
+  }
+  if (email) await emitSecurityEvent(enforcement.emit, { email, path, type: "credentials_rejected" });
   return errorResponse(401, invalidCredentialsCode);
 }
 
@@ -685,18 +743,38 @@ async function enforcePreAuthRateLimit(
   return rateLimitedResponse();
 }
 
+function isAuthPath(policy: AuthPolicy, pathname: string): boolean {
+  return pathname === policy.basePath || pathname.startsWith(`${policy.basePath}/`);
+}
+
+async function enforceEmailAdmission(
+  policy: AuthPolicy,
+  authorizeEmail: (email: string) => boolean | Promise<boolean>,
+  invalidCredentialsCode: string,
+  request: Request,
+  path: string,
+  enforcement: AuthRequestEnforcement,
+): Promise<Response | null> {
+  if (enforcement.codeRequest && path === policy.basePath + EMAIL_OTP_SEND_PATH) {
+    return enforcement.codeRequest(request);
+  }
+  const email = await requestEmail(request);
+  if (email === null || (email !== "" && (await authorizeEmail(email)))) return null;
+  return rejectUnauthorizedEmail(policy, path, email, invalidCredentialsCode, enforcement);
+}
+
 async function enforceAuthRequest(
   policy: AuthPolicy,
   authorizeEmail: (email: string) => boolean | Promise<boolean>,
   invalidCredentialsCode: string,
   request: Request,
-  emit?: AuthSecurityEventListener,
-  database?: D1Database,
+  enforcement: AuthRequestEnforcement = {},
 ): Promise<Response | null> {
+  const { allowMissingOrigin, database, emit } = enforcement;
   const url = new URL(request.url);
-  if (!url.pathname.startsWith(`${policy.basePath}/`) && url.pathname !== policy.basePath) return null;
+  if (!isAuthPath(policy, url.pathname)) return null;
 
-  const originRejection = await enforceRequestBoundary(policy, request, url.pathname, emit);
+  const originRejection = await enforceRequestBoundary(policy, request, url.pathname, emit, allowMissingOrigin);
   if (originRejection) return originRejection;
 
   if (request.method.toUpperCase() !== "POST") return null;
@@ -711,20 +789,24 @@ async function enforceAuthRequest(
     if (rateLimitRejection) return rateLimitRejection;
   }
 
-  const email = await requestEmail(request);
-  if (email === null || (email !== "" && (await authorizeEmail(email)))) return null;
-  return rejectUnauthorizedEmail(policy, url.pathname, email, invalidCredentialsCode, emit);
+  return enforceEmailAdmission(policy, authorizeEmail, invalidCredentialsCode, request, url.pathname, enforcement);
 }
 
 export function enforceOwnerAuthRequest(policy: OwnerAuthPolicy, request: Request): Promise<Response | null> {
   return enforceAuthRequest(policy, (email) => email === policy.ownerEmail, "invalid_owner_credentials", request);
 }
 
-function isEmailOtpSendRequest(policy: AuthPolicy, request: Request): boolean {
-  const url = new URL(request.url);
-  return (
-    request.method.toUpperCase() === "POST" && url.pathname === `${policy.basePath}/email-otp/send-verification-otp`
-  );
+function isEmailOtpRequest(policy: AuthPolicy, request: Request, path: string): boolean {
+  return request.method.toUpperCase() === "POST" && new URL(request.url).pathname === policy.basePath + path;
+}
+
+/** Copies the body so the request stays readable after the response has been returned. */
+async function bufferedRequest(request: Request): Promise<Request> {
+  return new Request(request.url, {
+    body: await request.arrayBuffer(),
+    headers: request.headers,
+    method: request.method,
+  });
 }
 
 function isSessionIndependentRequest(policy: AuthPolicy, request: Request): boolean {
@@ -732,10 +814,24 @@ function isSessionIndependentRequest(policy: AuthPolicy, request: Request): bool
   const path = new URL(request.url).pathname;
   return (
     path === `${policy.basePath}/sign-out` ||
-    (method === "POST" && path === `${policy.basePath}/email-otp/send-verification-otp`) ||
-    (method === "POST" && path === `${policy.basePath}/sign-in/email-otp`) ||
+    (method === "POST" && path === policy.basePath + EMAIL_OTP_SEND_PATH) ||
+    (method === "POST" && path === policy.basePath + EMAIL_OTP_SIGN_IN_PATH) ||
     (method === "GET" && path === `${policy.basePath}/passkey/generate-authenticate-options`) ||
     (method === "POST" && path === `${policy.basePath}/passkey/verify-authentication`)
+  );
+}
+
+/** A session whose email the application no longer authorizes may only sign out or start a new sign-in. */
+async function isUnauthorizedSessionRequest(
+  policy: AuthPolicy,
+  authorizeEmail: (email: string) => boolean | Promise<boolean>,
+  request: Request,
+  session: { user: { email: string } } | null,
+): Promise<boolean> {
+  return (
+    session !== null &&
+    !(await authorizeEmail(normalizeAuthEmail(session.user.email))) &&
+    !isSessionIndependentRequest(policy, request)
   );
 }
 
@@ -806,8 +902,15 @@ async function revokeAllAuthSessionsForUser(
   database: D1Database,
   sessionTable: string,
   userId: string,
+  disconnectStatements?: D1PreparedStatement[],
 ): Promise<number> {
-  const result = await database.prepare(`DELETE FROM "${sessionTable}" WHERE "userId" = ?`).bind(userId).run();
+  const removeSessions = database.prepare(`DELETE FROM "${sessionTable}" WHERE "userId" = ?`).bind(userId);
+  // One D1 batch prevents a new login between revocations. Remove grants first so the session
+  // trigger has no grants left to delete and only sessions count toward the lockout event.
+  const result = disconnectStatements
+    ? (await database.batch([...disconnectStatements, removeSessions])).at(-1)
+    : await removeSessions.run();
+  if (!result) throw new Error("auth_session_revocation_failed");
   return result.meta.changes;
 }
 
@@ -828,6 +931,30 @@ async function pruneAuthRateLimits(
   return result.meta.changes;
 }
 
+function resolveAuthSecrets(options: AuthSecretOptions): { currentSecret: string; retainedSecrets: string[] } {
+  if (options.secret !== undefined) return { currentSecret: options.secret, retainedSecrets: [] };
+  const [current, ...previous] = options.secrets;
+  if (!current) throw new Error("owner_auth_secret_invalid");
+  const retainedSecrets = previous.map(({ value }) => value);
+  if (options.legacySecret) retainedSecrets.push(options.legacySecret);
+  return { currentSecret: current.value, retainedSecrets };
+}
+
+// Only registered routes the policy uses can reach either database-backed rate limiter.
+function registeredAuthPaths(
+  basePath: string,
+  endpoints: { path?: string | undefined }[],
+  providers: BetterAuthOptions["socialProviders"],
+): Set<string> {
+  const unused = new Set<string>(UNUSED_EMAIL_OTP_PATHS);
+  const paths = new Set<string>();
+  for (const { path } of endpoints) {
+    if (path && !path.includes(":") && !unused.has(path)) paths.add(basePath + path);
+  }
+  for (const provider of Object.keys(providers ?? {})) paths.add(`${basePath}/callback/${provider}`);
+  return paths;
+}
+
 function createConfiguredAuth<TPolicy extends AuthPolicy>(
   options: BaseAuthPolicyOptions & AuthRuntimeOptions,
   policy: TPolicy,
@@ -846,6 +973,13 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
   );
 
   const turnstile = options.turnstile ? resolveTurnstileOptions(options.turnstile, policy) : null;
+
+  const { currentSecret, retainedSecrets } = resolveAuthSecrets(options);
+  const nativeTransport = createNativeSessionTransport(currentSecret, retainedSecrets);
+  const agentApp = { ...policy, database: options.database, userTable: policy.tableNames.user };
+  const agent = options.agentAccess
+    ? configureAgentAccess(options.agentAccess, agentApp, (email) => authorizeEmail(normalizeAuthEmail(email)))
+    : undefined;
 
   const auth = betterAuth({
     advanced: {
@@ -892,25 +1026,22 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
         expiresIn: 10 * 60,
         otpLength: 6,
         rateLimit: policy.emailOtpRateLimit,
-        sendVerificationOTP: ({ email, otp, type }) => {
-          const deliver = async (): Promise<void> => {
-            const normalizedEmail = normalizeAuthEmail(email);
-            if (type !== "sign-in" || !(await authorizeEmail(normalizedEmail))) return;
-            await emitSecurityEvent(options.onSecurityEvent, { email: normalizedEmail, type: "email_otp_requested" });
-            try {
-              await options.sendVerificationOTP({ email: normalizedEmail, otp });
-            } catch {
-              await emitSecurityEvent(options.onSecurityEvent, {
-                email: normalizedEmail,
-                type: "email_otp_delivery_failed",
-              });
-            }
-          };
-          const task = deferLifecycleTask(deliver);
-          options.waitUntil(task);
-          return Promise.resolve();
+        // Only the send route reaches delivery, and the handler runs that route after responding,
+        // so delivery finishes inside the same background task.
+        sendVerificationOTP: async ({ email, otp, type }) => {
+          const normalizedEmail = normalizeAuthEmail(email);
+          if (type !== "sign-in" || !(await authorizeEmail(normalizedEmail))) return;
+          await emitSecurityEvent(options.onSecurityEvent, { email: normalizedEmail, type: "email_otp_requested" });
+          try {
+            await options.sendVerificationOTP({ email: normalizedEmail, otp });
+          } catch {
+            await emitSecurityEvent(options.onSecurityEvent, {
+              email: normalizedEmail,
+              type: "email_otp_delivery_failed",
+            });
+          }
         },
-        storeOTP: "hashed",
+        storeOTP: { hash: (otp) => makeSignature(`santi-auth/email-otp/v1\0${otp}`, currentSecret) },
       }),
       passkey({
         advanced: { webAuthnChallengeCookie: `${policy.cookiePrefix}-passkey` },
@@ -945,6 +1076,7 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
         rpName: options.appName.trim(),
         schema: { passkey: { modelName: policy.tableNames.passkey } },
       }),
+      ...(agent ? [agent.plugin] : []),
       ...(turnstile ? [captcha(turnstile)] : []),
       ...(policy.nativeClients ? [bearer({ requireSignature: true })] : []),
     ],
@@ -981,45 +1113,88 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
     verification: { modelName: policy.tableNames.verification },
   });
 
+  const knownPaths = registeredAuthPaths(policy.basePath, Object.values(auth.api), options.socialProviders);
+  const agentAccess = agent?.access(auth);
+  async function codeRequest(incoming: Request): Promise<Response> {
+    // Finish reading the body while the Worker still owns it. Both admission paths do the same
+    // work before the response, even when the consumer checks membership in a remote database.
+    const request = await bufferedRequest(incoming);
+    options.waitUntil(
+      deferLifecycleTask(async () => {
+        try {
+          const email = await requestEmail(request);
+          if (!email) return;
+          if (!(await authorizeEmail(email))) {
+            await emitSecurityEvent(options.onSecurityEvent, { email, type: "email_otp_delivery_suppressed" });
+            return;
+          }
+          const response = await auth.handler(await sessionRequest(policy, request, nativeTransport));
+          void response.body?.cancel().catch(() => undefined);
+          if (response.status < 500) return;
+        } catch {
+          // Never forward a provider error, request body, or code to the listener.
+        }
+        await emitSecurityEvent(options.onSecurityEvent, { type: "email_otp_issuance_failed" });
+      }),
+    );
+    return genericEmailResponse();
+  }
   return {
+    ...(agentAccess ? { agentAccess } : {}),
     emergencyLockout: async (userId: string): Promise<number> => {
-      const revokedSessions = await revokeAllAuthSessionsForUser(options.database, policy.tableNames.session, userId);
+      const revokedSessions = await revokeAllAuthSessionsForUser(
+        options.database,
+        policy.tableNames.session,
+        userId,
+        agent?.disconnectStatements(userId),
+      );
       await emitSecurityEvent(options.onSecurityEvent, { revokedSessions, type: "emergency_lockout", userId });
       return revokedSessions;
     },
     handler: async (incoming: Request): Promise<Response> => {
-      const request = withoutForeignBearer(policy, incoming);
-      const rejection = await enforceAuthRequest(
-        policy,
-        authorizeEmail,
-        invalidCredentialsCode,
-        request,
-        options.onSecurityEvent,
-        options.database,
-      );
-      if (rejection) return withCors(policy, request, rejection);
+      const prepared = agent
+        ? prepareAgentRequest(incoming, policy.basePath)
+        : { request: incoming, allowMissingOrigin: false };
+      if (prepared instanceof Response) return prepared;
+      if (!knownPaths.has(new URL(incoming.url).pathname)) return new Response(null, { status: 404 });
+      const incomingRequest = prepared.request;
+      const rejection = await enforceAuthRequest(policy, authorizeEmail, invalidCredentialsCode, incomingRequest, {
+        allowMissingOrigin: prepared.allowMissingOrigin,
+        codeRequest,
+        database: options.database,
+        defer: (task) => {
+          options.waitUntil(task);
+        },
+        emit: options.onSecurityEvent,
+        signInReachesProtocol: true,
+      });
+      if (rejection) return withCors(policy, incomingRequest, rejection);
+      const request = prepared.allowMissingOrigin
+        ? incomingRequest
+        : await sessionRequest(policy, incomingRequest, nativeTransport);
       const currentSession = await auth.api.getSession({
         headers: request.headers,
         query: { disableCookieCache: true, disableRefresh: true },
       });
-      if (
-        currentSession &&
-        !(await authorizeEmail(normalizeAuthEmail(currentSession.user.email))) &&
-        !isSessionIndependentRequest(policy, request)
-      ) {
+      if (await isUnauthorizedSessionRequest(policy, authorizeEmail, request, currentSession)) {
         return withCors(policy, request, errorResponse(401, invalidCredentialsCode));
       }
       const response = await auth.handler(request);
-      const shaped = isEmailOtpSendRequest(policy, request)
-        ? genericEmailResponse()
-        : shapeSessionTransport(policy, request, response);
+      const shaped =
+        !response.ok && isEmailOtpRequest(policy, request, EMAIL_OTP_SIGN_IN_PATH)
+          ? invalidSignInCodeResponse()
+          : await shapeSessionTransport(policy, request, response, nativeTransport);
       return withCors(policy, request, shaped);
     },
     listSessions: (userId: string): Promise<AuthSessionSummary[]> =>
       listAuthSessionsForUser(options.database, policy.tableNames.session, userId),
     policy,
     pruneRateLimits: (pruneOptions) => pruneAuthRateLimits(options.database, policy.tableNames.rateLimit, pruneOptions),
-    resolveSession: async (headers: Headers): Promise<ResolvedAuthSessionIdentity | null> => {
+    resolveSession: async (incoming: Headers): Promise<ResolvedAuthSessionIdentity | null> => {
+      const headers =
+        policy.nativeClients && incoming.has("Authorization")
+          ? await nativeTransport.headers(incoming, "preserve")
+          : incoming;
       const session = await auth.api.getSession({
         headers,
         query: { disableCookieCache: true, disableRefresh: true },

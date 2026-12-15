@@ -5,9 +5,9 @@
   "compatibility_date": "2026-09-24",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
-    "directory": "public",
+    "directory": "dist/site",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"],
+    "run_worker_first": ["/api/*", "/.well-known/*"],
   },
   "d1_databases": [
     {
@@ -18,6 +18,7 @@
     },
   ],
   "vars": {
+    "ALLOW_LOCAL_AGENT": "true",
     "ALLOW_LOCAL_CODE": "true",
     "APPLICATION_ORIGIN": "http://localhost:8793",
     "AUTH_SERVER_URL": "http://localhost:8793",

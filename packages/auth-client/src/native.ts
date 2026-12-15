@@ -18,7 +18,12 @@ import {
   parseSessionIdentity,
 } from "./shared.js";
 
-export type { AuthClientFailure, AuthClientResult, AuthClientSessionIdentity } from "./shared.js";
+export {
+  type AuthClientFailure,
+  type AuthClientResult,
+  type AuthClientSessionIdentity,
+  unwrapAuthResult,
+} from "./shared.js";
 
 /** Must match `NATIVE_AUTH_CLIENT_HEADER` and `NATIVE_AUTH_CLIENT_VALUE` in `@santi020k/auth-cloudflare`. */
 export const NATIVE_AUTH_CLIENT_HEADER = "X-Santi-Auth-Client";
@@ -81,6 +86,19 @@ async function failureFrom(response: Response): Promise<AuthClientFailure> {
   });
 }
 
+/**
+ * Standard fetch stops at a redirect. React Native's fetch is built on XMLHttpRequest and ignores `redirect`, so it still
+ * sends the redirected request; reject that response so the application never reads it.
+ */
+function rejectRedirected(response: Response, destination: URL): Response {
+  const expected = new URL(destination);
+  expected.hash = "";
+  if (!response.redirected && (response.url === "" || response.url === expected.href)) return response;
+  // Cancellation can stay pending while the transport holds an unread clone.
+  void response.body?.cancel().catch(() => undefined);
+  throw new Error("auth_client_redirect_rejected");
+}
+
 export function createNativeAuthClient(options: NativeAuthClientOptions): NativeAuthClient {
   const baseURL = normalizeBaseURL(options.baseURL);
   const basePath = normalizeBasePath(options.basePath);
@@ -89,17 +107,24 @@ export function createNativeAuthClient(options: NativeAuthClientOptions): Native
   const store = options.mode === "browser" ? null : options.tokenStore;
 
   async function send(path: `/${string}`, init: RequestInit = {}): Promise<Response> {
+    if (typeof path !== "string" || !path.startsWith("/")) throw new Error("auth_client_path_invalid");
+    const destination = new URL(path, baseURL);
+    if (destination.origin !== baseURL || destination.username || destination.password) {
+      throw new Error("auth_client_path_invalid");
+    }
     const headers = new Headers(init.headers);
     if (store) {
       headers.set(NATIVE_AUTH_CLIENT_HEADER, NATIVE_AUTH_CLIENT_VALUE);
       const token = await store.get();
       if (token) headers.set("Authorization", `Bearer ${token}`);
     }
-    return request(`${baseURL}${path}`, {
+    const response = await request(destination.href, {
       ...init,
       credentials: store ? "omit" : "include",
+      redirect: "error",
       headers,
     });
+    return rejectRedirected(response, destination);
   }
 
   async function postAuth(path: string, body: Record<string, unknown>): Promise<Response> {

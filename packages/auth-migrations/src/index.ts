@@ -22,6 +22,23 @@ export interface AuthSchemaCompatibilityOptions extends AuthMigrationOptions {
   appliedVersion?: number;
 }
 
+/**
+ * Tables the optional agent access in `@santi020k/auth-cloudflare` adds under the same prefix. Their
+ * migrations stay app-owned and outside the versioned base schema; the compatibility check only stops
+ * reporting them as unexpected.
+ */
+export const AUTH_AGENT_ACCESS_TABLES = [
+  "oauthClient",
+  "oauthResource",
+  "oauthClientResource",
+  "oauthRefreshToken",
+  "oauthAccessToken",
+  "oauthConsent",
+  "oauthClientAssertion",
+  "agentGrantGeneration",
+  "agentActionApproval",
+] as const;
+
 export function normalizeAuthTablePrefix(value: string | undefined): string {
   if (value === undefined || value === "") return "";
   if (!PREFIX_PATTERN.test(value)) throw new Error("auth_table_prefix_invalid");
@@ -315,8 +332,9 @@ export function checkAuthSchemaCompatibility(
   const existingSet = new Set(existingTables);
   const missingTables = expected.filter((table) => !existingSet.has(table));
   const prefix = normalizeAuthTablePrefix(options.tablePrefix);
+  const agentTables = new Set<string>(AUTH_AGENT_ACCESS_TABLES.map((table) => prefix + table));
   const unexpectedTables = prefix
-    ? existingTables.filter((table) => table.startsWith(prefix) && !expectedSet.has(table))
+    ? existingTables.filter((table) => table.startsWith(prefix) && !expectedSet.has(table) && !agentTables.has(table))
     : [];
 
   if (missingTables.length === expected.length) {

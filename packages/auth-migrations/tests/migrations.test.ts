@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { describe, it } from "node:test";
 
 import {
+  AUTH_AGENT_ACCESS_TABLES,
   AUTH_D1_MIGRATION,
   AUTH_SCHEMA_MIGRATIONS,
   AUTH_SCHEMA_VERSION,
@@ -113,6 +114,32 @@ void describe("schema compatibility checks", () => {
     const partial = checkAuthSchemaCompatibility(["demo_user", "demo_leftover"], { tablePrefix: "demo" });
     assert.equal(partial.status, "incompatible");
     assert.deepEqual(partial.unexpectedTables, ["demo_leftover"]);
+  });
+
+  void it("lists exactly the tables the agent-access migrations create", () => {
+    const migrations = ["0003_agent_access.sql", "0004_agent_action_approvals.sql"];
+    const sql = migrations
+      .map((file) => readFileSync(resolve(process.cwd(), "../../apps/playground/migrations", file), "utf8"))
+      .join("\n");
+    const created = [...sql.matchAll(/CREATE TABLE "([^"]+)"/gu)].map((match) => match[1]);
+    assert.deepEqual(created.toSorted(), [...AUTH_AGENT_ACCESS_TABLES].toSorted());
+  });
+
+  void it("accepts the optional agent-access tables that share the auth prefix", () => {
+    const tables: readonly string[] = Object.values(resolveAuthTableNames("demo"));
+    const agentTables = AUTH_AGENT_ACCESS_TABLES.map((table) => `demo_${table}`);
+    const result = checkAuthSchemaCompatibility([...tables, ...agentTables], {
+      appliedVersion: 1,
+      tablePrefix: "demo",
+    });
+    assert.equal(result.status, "up-to-date");
+
+    const leftover = checkAuthSchemaCompatibility([...tables, ...agentTables, "demo_leftover"], {
+      appliedVersion: 1,
+      tablePrefix: "demo",
+    });
+    assert.equal(leftover.status, "incompatible");
+    assert.deepEqual(leftover.unexpectedTables, ["demo_leftover"]);
   });
 
   void it("never guesses unexpected tables without a prefix to scope the namespace", () => {

@@ -12,13 +12,18 @@ interface PackResult {
   filename: string;
 }
 
-function commandError(error: unknown): Error {
+interface VersionManifest {
+  peerDependencies?: Record<string, string>;
+  version?: string;
+}
+
+function commandError(error: unknown, label: string): Error {
   if (typeof error === "object" && error !== null) {
     const stderr = "stderr" in error && typeof error.stderr === "string" ? error.stderr : "";
     const stdout = "stdout" in error && typeof error.stdout === "string" ? error.stdout : "";
-    if (stderr || stdout) return new Error([stderr, stdout].filter(Boolean).join("\n"), { cause: error });
+    if (stderr || stdout) return new Error([label, stderr, stdout].filter(Boolean).join("\n"), { cause: error });
   }
-  return error instanceof Error ? error : new Error("packed_consumer_command_failed");
+  return new Error(label, { cause: error });
 }
 
 function packResult(value: unknown): PackResult {
@@ -28,8 +33,21 @@ function packResult(value: unknown): PackResult {
   return { filename: value.filename };
 }
 
+async function readManifest(path: string): Promise<VersionManifest> {
+  return JSON.parse(await readFile(path, "utf8")) as VersionManifest;
+}
+
+/** The lowest Hono the published peer range accepts, then the Hono the workspace tests run against. */
+async function supportedHonoVersions(packageDirectory: string): Promise<string[]> {
+  const peerRange = (await readManifest(resolve(packageDirectory, "package.json"))).peerDependencies?.hono ?? "";
+  const minimum = /^>=(\d+\.\d+\.\d+)\s/u.exec(peerRange)?.[1];
+  const workspace = (await readManifest(resolve(packageDirectory, "node_modules/hono/package.json"))).version;
+  if (!minimum || !workspace) throw new Error("packed_consumer_hono_versions_unreadable");
+  return [...new Set([minimum, workspace])];
+}
+
 void describe("packed package consumer", () => {
-  void it("installs and typechecks every public subpath without monorepo-only type dependencies", async () => {
+  void it("installs and typechecks every public subpath on the lowest and current supported Hono", async () => {
     const packageDirectory = process.cwd();
     const temporaryDirectory = await mkdtemp(resolve(tmpdir(), "auth-cloudflare-consumer-"));
     try {
@@ -43,15 +61,6 @@ void describe("packed package consumer", () => {
       await writeFile(
         resolve(temporaryDirectory, "package.json"),
         JSON.stringify({ name: "auth-cloudflare-clean-consumer", private: true, type: "module" }),
-      );
-      await execFileAsync(
-        "npm",
-        ["install", "--ignore-scripts", "--no-audit", "--no-fund", tarballPath, "hono@4.13.14"],
-        { cwd: temporaryDirectory, timeout: 180_000 },
-      );
-      assert.ok(
-        (await readFile(resolve(temporaryDirectory, "node_modules/@cloudflare/workers-types/package.json")))
-          .byteLength > 0,
       );
       await writeFile(
         resolve(temporaryDirectory, "tsconfig.json"),
@@ -86,12 +95,38 @@ void checkOwnerAuthSchema(options.database);
 void checkAuthSchema(options.database);
 `,
       );
-      try {
-        await execFileAsync(resolve(packageDirectory, "node_modules/.bin/tsc"), ["--project", "tsconfig.json"], {
-          cwd: temporaryDirectory,
-        });
-      } catch (error: unknown) {
-        throw commandError(error);
+      for (const [index, honoVersion] of (await supportedHonoVersions(packageDirectory)).entries()) {
+        try {
+          await execFileAsync(
+            "npm",
+            [
+              "install",
+              "--ignore-scripts",
+              "--no-audit",
+              "--no-fund",
+              ...(index === 0 ? [tarballPath] : []),
+              `hono@${honoVersion}`,
+            ],
+            { cwd: temporaryDirectory, timeout: 180_000 },
+          );
+        } catch (error: unknown) {
+          throw commandError(error, `npm install failed with Hono ${honoVersion}`);
+        }
+        assert.equal(
+          (await readManifest(resolve(temporaryDirectory, "node_modules/hono/package.json"))).version,
+          honoVersion,
+        );
+        assert.ok(
+          (await readFile(resolve(temporaryDirectory, "node_modules/@cloudflare/workers-types/package.json")))
+            .byteLength > 0,
+        );
+        try {
+          await execFileAsync(resolve(packageDirectory, "node_modules/.bin/tsc"), ["--project", "tsconfig.json"], {
+            cwd: temporaryDirectory,
+          });
+        } catch (error: unknown) {
+          throw commandError(error, `Type check failed with Hono ${honoVersion}`);
+        }
       }
     } finally {
       await rm(temporaryDirectory, { force: true, recursive: true });

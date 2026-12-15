@@ -6,9 +6,20 @@ import {
   createSantiAuthHelpers,
   normalizeAuthClientError,
   resolveAuthClientOptions,
+  unwrapAuthResult,
 } from "../src/index.js";
 
 void describe("auth browser client", () => {
+  void it("requires an explicit origin outside the browser", () => {
+    assert.throws(() => createSantiAuthHelpers(), /auth_client_base_url_required/u);
+  });
+
+  void it("unwraps session data and throws only the displayable failure message", () => {
+    assert.equal(unwrapAuthResult({ ok: true, data: null, error: null }), null);
+    const failure = normalizeAuthClientError(new Error("technical detail"));
+    assert.throws(() => unwrapAuthResult({ ok: false, data: null, error: failure }), { message: failure.message });
+  });
+
   void it("normalizes an exact HTTPS origin and auth path", () => {
     assert.deepEqual(resolveAuthClientOptions({ basePath: "/auth/v2", baseURL: "https://auth.example.com" }), {
       basePath: "/auth/v2",

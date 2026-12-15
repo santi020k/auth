@@ -2,7 +2,7 @@
   <a href="../../README.md">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/readme/workspace-dark.svg">
-      <img src="../../docs/assets/readme/workspace-light.svg" alt="santi020k auth — Shared authentication. Application-owned boundaries." width="1200" height="220">
+      <img src="../../docs/assets/readme/workspace-light.svg" alt="Auth by santi020k — Shared authentication. Application-owned boundaries." width="1200" height="220">
     </picture>
   </a>
 </p>
@@ -25,7 +25,7 @@
 Small Hono adapters for mounting an auth handler, resolving a session, and protecting routes. The adapter does not choose
 paths, redirects, authorization roles, or the consumer's context-variable shape.
 
-Hono is a peer dependency (`>=4.12.30 <5`) so a consumer has one `Context` and `HonoRequest` type identity. Do not add a
+Hono is a peer dependency (`>=4.13.16 <6`, Hono 4 or 5) so a consumer has one `Context` and `HonoRequest` type identity. Do not add a
 second runtime Hono copy through this package.
 
 ## Usage

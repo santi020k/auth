@@ -1,50 +1,55 @@
 ---
-import { Image } from "astro:assets";
-
 import { Button, ButtonLink, Icon, NavigationMenu, Sheet, ThemeToggle } from "@santi020k/lumen-astro";
 
+import { siteName } from "../lib/seo";
+
+import BrandWordmark from "./BrandWordmark.astro";
+
+interface Props {
+  documentationBase: string;
+}
+
+const { documentationBase } = Astro.props;
 const navigation = [
   { href: "/", label: "Overview" },
+  { href: "/quickstart", label: "Quickstart" },
   { href: "/packages", label: "Packages" },
   { href: "/multi-user", label: "Multi-user" },
   { href: "/#security", label: "Security" },
+  { href: "/blog", label: "Blog" },
 ] as const;
+const repositoryURL = "https://github.com/santi020k/auth";
 const pathname = Astro.url.pathname.replace(/\/$/u, "") || "/";
-const isCurrent = (href: string) => !href.includes("#") && href === pathname;
+const isCurrent = (href: string) => !documentationBase && !href.includes("#") && href === pathname;
 ---
 
 <header class="site-header">
   <div class="site-header-shell">
-    <a class="brand" href="/" aria-label="santi020k auth home">
-      <Image src="/favicon.svg" width={36} height={36} alt="" aria-hidden="true" loading="eager" />
-      <span class="brand-name">
-        auth<span class="brand-period">.</span>
-      </span>
-      <span class="brand-caption">Documentation</span>
+    <a class="brand" href={`${documentationBase}/`} aria-label={`${siteName} home`}>
+      <BrandWordmark />
     </a>
     <NavigationMenu class="desktop-navigation" aria-label="Primary navigation" variant="unstyled">
       {navigation.map(({ href, label }) => (
-        <a href={href} aria-current={isCurrent(href) ? "page" : undefined}>
+        <a href={documentationBase + href} aria-current={isCurrent(href) ? "page" : undefined}>
           {label}
         </a>
       ))}
     </NavigationMenu>
     <div class="header-actions">
       <ThemeToggle class="site-theme-toggle" storageKey="auth-theme" />
-      <ButtonLink class="header-source" href="https://github.com/santi020k/auth" newTab variant="unstyled">
-        Source{" "}
-        <span aria-hidden="true">
-          <Icon name="arrow-up-right" />
-        </span>
+      <ButtonLink class="header-source" href={repositoryURL} newTab variant="unstyled">
+        <Icon name="code-xml" />
+        Source
+        <Icon name="arrow-up-right" class="header-source-arrow" />
       </ButtonLink>
       <Button
         class="mobile-nav-trigger"
         variant="ghost"
-        aria-label="Open navigation"
+        aria-label="Open navigation menu"
         aria-controls="mobile-navigation"
         data-ui-sheet-trigger="mobile-navigation"
       >
-        <span>Menu</span>
+        <span class="mobile-nav-label">Menu</span>
         <Icon name="menu" />
       </Button>
     </div>
@@ -52,7 +57,7 @@ const isCurrent = (href: string) => !href.includes("#") && href === pathname;
   <noscript>
     <nav class="fallback-navigation" aria-label="Mobile navigation">
       {navigation.map(({ href, label }) => (
-        <a href={href}>{label}</a>
+        <a href={documentationBase + href}>{label}</a>
       ))}
     </nav>
   </noscript>
@@ -60,36 +65,27 @@ const isCurrent = (href: string) => !href.includes("#") && href === pathname;
 
 <Sheet id="mobile-navigation" class="mobile-navigation" aria-labelledby="mobile-navigation-title">
   <div class="mobile-navigation-top">
-    <a class="mobile-brand" href="/" aria-label="santi020k auth home" data-ui-sheet-close>
-      <Image src="/favicon.svg" width={32} height={32} alt="" aria-hidden="true" loading="eager" />
-      <span>
-        auth<span class="brand-period">.</span>
-      </span>
-    </a>
+    <h2 id="mobile-navigation-title">Documentation</h2>
     <Button class="mobile-nav-close" variant="ghost" data-ui-sheet-close aria-label="Close navigation" autofocus>
       <span>Close</span>
       <Icon name="x" />
     </Button>
   </div>
   <div class="mobile-navigation-body">
-    <p class="card-kicker">Your application. Your identity.</p>
-    <h2 id="mobile-navigation-title">Explore the boundary.</h2>
     <NavigationMenu aria-label="Mobile navigation" class="mobile-navigation-links" variant="unstyled">
-      {navigation.map(({ href, label }, index) => (
-        <a href={href} aria-current={isCurrent(href) ? "page" : undefined} data-ui-sheet-close>
-          <span class="mobile-nav-index" aria-hidden="true">
-            {String(index + 1).padStart(2, "0")}
-          </span>
+      {navigation.map(({ href, label }) => (
+        <a href={documentationBase + href} aria-current={isCurrent(href) ? "page" : undefined} data-ui-sheet-close>
           <span>{label}</span>
-          <Icon name="arrow-up-right" />
+          <Icon name="arrow-right" />
         </a>
       ))}
     </NavigationMenu>
     <div class="mobile-navigation-footer">
-      <ButtonLink href="https://github.com/santi020k/auth" newTab variant="unstyled" class="action-secondary" showArrow>
-        View the source
+      <ButtonLink href={repositoryURL} newTab variant="unstyled" class="mobile-source">
+        <Icon name="code-xml" />
+        <span>View the source</span>
+        <Icon name="arrow-up-right" />
       </ButtonLink>
-      <span>Shared code. Separate identities.</span>
     </div>
   </div>
 </Sheet>

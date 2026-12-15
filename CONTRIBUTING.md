@@ -1,6 +1,6 @@
 # Contributing
 
-This repository is developed as a pnpm workspace on Node.js 22.22.3 or newer. Read `AGENTS.md` before changing code.
+Use Node.js 22.23.4 or newer and pnpm 12.6.0 for workspace development. Read `AGENTS.md` before changing code.
 
 ## Local setup
 

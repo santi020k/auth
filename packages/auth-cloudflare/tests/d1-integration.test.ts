@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import type { D1Database } from "@cloudflare/workers-types";
@@ -132,7 +133,10 @@ void describe("Cloudflare D1 integration", () => {
       .bind(`sign-in-otp-${ownerEmail}`)
       .first<{ value: string }>();
     assert.ok(verification);
-    assert.notEqual(verification.value, code);
+    const digest = createHmac("sha256", "integration-test-secret-that-is-at-least-32-characters")
+      .update(`santi-auth/email-otp/v1\0${code}`)
+      .digest("base64");
+    assert.equal(verification.value.split(":")[0], digest);
 
     const signInResponse = await app.request(authRequest("/sign-in/email-otp", { email: ownerEmail, otp: code }));
     assert.equal(signInResponse.status, 200, await signInResponse.clone().text());
@@ -211,6 +215,143 @@ void describe("Cloudflare D1 integration", () => {
     await Promise.all(tasks);
     assert.ok(events.some((event) => event.type === "email_otp_delivery_failed"));
     assert.ok(events.some((event) => event.type === "email_otp_delivery_suppressed"));
+  });
+
+  void it("reports an issuance failure without exposing the membership lookup or its error", async () => {
+    const events: AuthSecurityEvent[] = [];
+    const tasks: Promise<void>[] = [];
+    let checked = false;
+    let sent = false;
+    const unavailable = createMultiUserAuth({
+      appName: "Admission failure integration test",
+      authorizeEmail: () => {
+        checked = true;
+        throw new Error("private membership lookup failure");
+      },
+      baseURL: origin,
+      cookiePrefix: "integration-admission-failure",
+      database,
+      onSecurityEvent: (event) => {
+        events.push(event);
+      },
+      secret: "integration-test-secret-that-is-at-least-32-characters",
+      sendVerificationOTP: () => {
+        sent = true;
+        return Promise.resolve();
+      },
+      waitUntil: (task) => {
+        tasks.push(task);
+      },
+    });
+    const response = await unavailable.handler(
+      authRequest("/email-otp/send-verification-otp", { email: ownerEmail, type: "sign-in" }),
+    );
+    assert.equal(checked, false);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { success: true });
+    await Promise.all(tasks);
+    assert.equal(checked, true);
+    assert.equal(sent, false);
+    assert.deepEqual(events, [{ type: "email_otp_issuance_failed" }]);
+  });
+
+  void it("answers approved and unapproved addresses identically on every email-code route", async () => {
+    const isolatedHarness = await createAuthD1TestHarness();
+    let statements = 0;
+    const countingDatabase = new Proxy(isolatedHarness.database, {
+      get(target, property, receiver) {
+        const value: unknown = Reflect.get(target, property, receiver);
+        if (typeof value !== "function") return value;
+        return (...args: unknown[]) => {
+          if (property === "prepare" || property === "exec") statements += 1;
+          return Reflect.apply(value, target, args) as unknown;
+        };
+      },
+    });
+    const approvedEmail = "enumeration-owner@example.com";
+    const unknownEmail = "enumeration-unknown@example.com";
+    const tasks: Promise<void>[] = [];
+    let otp = "";
+    try {
+      const isolatedAuth = createOwnerAuth({
+        appName: "Enumeration integration test",
+        baseURL: origin,
+        cookiePrefix: "integration-enumeration",
+        database: countingDatabase,
+        ownerEmail: approvedEmail,
+        secret: "integration-test-secret-that-is-at-least-32-characters",
+        sendVerificationOTP: (delivery) => {
+          otp = delivery.otp;
+          return Promise.resolve();
+        },
+        waitUntil: (task) => {
+          tasks.push(task);
+        },
+      });
+      const observe = async (
+        path: string,
+        body: Record<string, unknown>,
+      ): Promise<{ body: string; statements: number; status: number; type: string | null }> => {
+        const before = statements;
+        const response = await isolatedAuth.handler(authRequest(path, body));
+        // Count only the work done before answering; deferred work starts on a later task.
+        const answeredAfter = statements - before;
+        return {
+          body: await response.text(),
+          statements: answeredAfter,
+          status: response.status,
+          type: response.headers.get("Content-Type"),
+        };
+      };
+      const settle = async (): Promise<void> => {
+        while (tasks.length > 0) await Promise.all(tasks.splice(0));
+      };
+      const compare = async (path: string, body: Record<string, unknown>, label: string) => {
+        const approved = await observe(path, { ...body, email: approvedEmail });
+        await settle();
+        const unknown = await observe(path, { ...body, email: unknownEmail });
+        await settle();
+        assert.deepEqual(approved, unknown, `${label}: ${path}`);
+        return approved;
+      };
+
+      for (const path of [
+        "/email-otp/check-verification-otp",
+        "/email-otp/verify-email",
+        "/email-otp/request-password-reset",
+        "/forget-password/email-otp",
+        "/email-otp/reset-password",
+        "/email-otp/request-email-change",
+        "/email-otp/change-email",
+      ]) {
+        const unused = await compare(path, { newEmail: "next@example.com", otp: "123456", password: "x" }, "unused");
+        assert.equal(unused.status, 404, path);
+      }
+
+      const sent = await compare("/email-otp/send-verification-otp", { type: "sign-in" }, "send before work");
+      assert.equal(sent.status, 200);
+      assert.deepEqual(JSON.parse(sent.body), { success: true });
+      assert.match(otp, /^\d{6}$/u);
+
+      const wrongCode = otp === "000000" ? "111111" : "000000";
+      for (let attempt = 1; attempt <= 7; attempt += 1) {
+        const failed = await observe("/sign-in/email-otp", { email: approvedEmail, otp: wrongCode });
+        const unknown = await observe("/sign-in/email-otp", { email: unknownEmail, otp: wrongCode });
+        assert.deepEqual(
+          { body: failed.body, status: failed.status, type: failed.type },
+          { body: unknown.body, status: unknown.status, type: unknown.type },
+          `sign-in attempt ${attempt}`,
+        );
+        assert.equal(failed.status, 400);
+        assert.deepEqual(JSON.parse(failed.body), { code: "INVALID_OTP", message: "Invalid OTP" });
+      }
+
+      const noPendingCode = await compare("/sign-in/email-otp", { otp: wrongCode }, "sign-in without a code");
+      assert.equal(noPendingCode.status, 400);
+    } finally {
+      await Promise.all(tasks);
+      await isolatedHarness.dispose();
+    }
   });
 
   void it("keeps approved and rejected code requests indistinguishable when rate limited", async () => {
@@ -417,20 +558,31 @@ void describe("Cloudflare D1 integration", () => {
         waitUntil: waitUntilForTest,
       });
 
-      const attackerRequest = () =>
-        new Request(`${origin}/api/auth/email-otp/send-verification-otp`, {
-          body: JSON.stringify({ email: "not-the-owner@example.com", type: "sign-in" }),
+      const limitedRequest = (path: string) =>
+        new Request(`${origin}/api/auth${path}`, {
+          body: JSON.stringify({ email: "not-the-owner@example.com", type: "sign-in", otp: "123456" }),
           headers: { "CF-Connecting-IP": "203.0.113.9", "Content-Type": "application/json", Origin: origin },
           method: "POST",
         });
 
-      const statuses: number[] = [];
-      for (let attempt = 0; attempt < 30; attempt += 1) {
-        // Sequential on purpose: each request must observe the previous one's counter update.
-        statuses.push((await floodAuth.handler(attackerRequest())).status);
+      const before = await isolatedHarness.database.prepare("SELECT COUNT(*) AS count FROM denial_rateLimit").first();
+      const unknown = await floodAuth.handler(authRequest("/unknown", {}));
+      assert.equal(unknown.status, 404);
+      assert.deepEqual(
+        await isolatedHarness.database.prepare("SELECT COUNT(*) AS count FROM denial_rateLimit").first(),
+        before,
+      );
+
+      for (const path of ["/email-otp/send-verification-otp", "/sign-in/email-otp"]) {
+        for (let attempt = 1; attempt <= 20; attempt += 1) {
+          const response = await floodAuth.handler(limitedRequest(path));
+          assert.equal(response.status, path === "/sign-in/email-otp" ? 400 : 200, `${path} attempt ${attempt}`);
+        }
+        const limited = await floodAuth.handler(limitedRequest(path));
+        assert.equal(limited.status, 429);
+        assert.equal(limited.headers.get("Retry-After"), "60");
+        assert.deepEqual(await limited.json(), { code: "request_rate_limited", message: "request_rate_limited" });
       }
-      assert.ok(statuses.includes(429), `expected a 429 among ${JSON.stringify(statuses)}`);
-      assert.ok(statuses.includes(200), "expected the earliest requests to still succeed");
       assert.ok(events.some((event) => event.type === "request_rate_limited"));
 
       const otherIpRequest = new Request(`${origin}/api/auth/email-otp/send-verification-otp`, {

@@ -3,9 +3,11 @@ import { createMultiUserAuth, type MultiUserAuthInstance, normalizeOwnerEmail } 
 import { createHonoAuthHandler, createRequireHonoMachineAuth } from "@santi020k/auth-hono";
 import { type Context, Hono } from "hono";
 
+import { createPlaygroundAgentRoutes, playgroundAgentOptions } from "./agent.js";
 import { createLocalMachineCredentialProvider } from "./machine.js";
 
 interface Bindings {
+  ALLOW_LOCAL_AGENT?: string;
   ALLOW_LOCAL_CODE: string;
   APPLICATION_ORIGIN: string;
   ASSETS: Fetcher;
@@ -79,25 +81,13 @@ async function authorizePlaygroundEmail(context: Context<{ Bindings: Bindings }>
   return revoked === null;
 }
 
-app.get("/api/session", async (context) => {
-  const auth = createMultiUserAuth({
-    appName: "santi020k auth playground",
-    authorizeEmail: (email) => authorizePlaygroundEmail(context, email),
-    baseURL: context.env.AUTH_SERVER_URL,
-    browserOrigin: context.env.APPLICATION_ORIGIN,
-    cookiePrefix: "santi-auth-playground",
-    database: context.env.AUTH_DB,
-    secret: context.env.AUTH_SECRET,
-    sendVerificationOTP: () => Promise.resolve(),
-    waitUntil: (task) => {
-      context.executionCtx.waitUntil(task);
-    },
-  });
-  return context.json(await auth.resolveSession(context.req.raw.headers), 200, { "Cache-Control": "no-store" });
-});
+function agentEnabled(context: Context<{ Bindings: Bindings }>): boolean {
+  return context.env.ALLOW_LOCAL_AGENT === "true" && isLocalRequest(context.req.raw);
+}
 
 function createPlaygroundAuth(context: Context<{ Bindings: Bindings }>): MultiUserAuthInstance {
   return createMultiUserAuth({
+    ...(agentEnabled(context) ? { agentAccess: playgroundAgentOptions } : {}),
     appName: "santi020k auth playground",
     authorizeEmail: (email) => authorizePlaygroundEmail(context, email),
     baseURL: context.env.AUTH_SERVER_URL,
@@ -122,8 +112,18 @@ function createPlaygroundAuth(context: Context<{ Bindings: Bindings }>): MultiUs
   });
 }
 
+app.get("/api/session", async (context) => {
+  const auth = createPlaygroundAuth(context);
+  return context.json(await auth.resolveSession(context.req.raw.headers), 200, { "Cache-Control": "no-store" });
+});
+
 const authHandler = createHonoAuthHandler<{ Bindings: Bindings }>(createPlaygroundAuth);
 app.all("/api/auth/*", authHandler);
+function resolvePlaygroundAgent(context: Context<{ Bindings: Bindings }>): MultiUserAuthInstance | null {
+  return agentEnabled(context) ? createPlaygroundAuth(context) : null;
+}
+const agentRoutes = createPlaygroundAgentRoutes(resolvePlaygroundAgent);
+app.route("/", agentRoutes);
 
 app.all("*", (context) => context.env.ASSETS.fetch(context.req.raw));
 

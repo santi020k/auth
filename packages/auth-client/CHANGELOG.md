@@ -1,5 +1,18 @@
 # @santi020k/auth-client
 
+## 0.8.0
+
+### Minor Changes
+
+- Default browser clients to the current page origin when called without a base URL.
+  Expose `unwrapAuthResult` for browser and native apps that handle form errors in one place.
+
+### Patch Changes
+
+- Native client requests require a path on the configured API origin and reject redirects, including a redirected
+  response from React Native's fetch, which follows redirects. Align Better Auth and passkeys on 1.7.30. The matching
+  server protections ship in `@santi020k/auth-cloudflare` 0.8.0; upgrade the packages together.
+
 ## 0.7.0
 
 ### Minor Changes

@@ -1,0 +1,48 @@
+---
+import BaseLayout from "../../../../src/layouts/BaseLayout.astro";
+import { authSite } from "../../../../src/lib/seo";
+
+export function getStaticPaths() {
+  return ["elements", "react"].map((framework) => ({ params: { framework } }));
+}
+const { framework } = Astro.params;
+const page = authSite.page({
+  description: "Sign in to the local Auth playground.",
+  pathname: framework === "react" ? "/sign-in/react" : "/sign-in/elements",
+  robots: { follow: false, index: false },
+  title: "Sign in",
+});
+---
+
+<BaseLayout page={page} documentationOrigin={authSite.options.siteUrl}>
+  <div class="preview">
+    {framework === "react" ? <div id="react-root"></div> : <lumen-auth-sign-in></lumen-auth-sign-in>}
+    <noscript>Enable JavaScript to sign in.</noscript>
+  </div>
+</BaseLayout>
+
+<script>
+  const root = document.getElementById("react-root");
+  if (root) {
+    const [{ createRoot }, { createElement }, { SignIn }] = await Promise.all([
+      import("react-dom/client"),
+      import("react"),
+      import("@santi020k/auth-lumen-web/react"),
+    ]);
+    createRoot(root).render(createElement(SignIn, { successPath: "/" }));
+  } else {
+    await import("@santi020k/auth-lumen-web/register");
+  }
+</script>
+
+<style>
+  .preview {
+    display: grid;
+    place-items: center;
+    min-height: 60vh;
+    padding: 1.5rem;
+  }
+  #react-root {
+    width: min(100%, 26rem);
+  }
+</style>

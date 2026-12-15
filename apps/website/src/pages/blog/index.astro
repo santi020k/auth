@@ -1,0 +1,61 @@
+---
+import { ButtonLink, Card } from "@santi020k/lumen-astro";
+
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { blogPage, blogPosts, blogStructuredData } from "../../lib/seo";
+---
+
+<BaseLayout page={blogPage} structuredData={blogStructuredData}>
+  <header class="docs-hero">
+    <div>
+      <h1>{blogPage.title}</h1>
+      <p>{blogPage.description}</p>
+    </div>
+  </header>
+
+  <ul class="blog-posts">
+    {blogPosts.map(({ page, datePublished, dateLabel }) => (
+      <li>
+        <Card class="docs-summary">
+          <time datetime={datePublished}>{dateLabel}</time>
+          <h2>{page.title}</h2>
+          <p>{page.description}</p>
+          <ButtonLink
+            class="action-secondary"
+            href={page.pathname}
+            variant="unstyled"
+            ariaLabel={`Read article: ${page.title}`}
+            showArrow
+          >
+            Read article
+          </ButtonLink>
+        </Card>
+      </li>
+    ))}
+  </ul>
+</BaseLayout>
+
+<style>
+  .blog-posts {
+    display: grid;
+    gap: 1.5rem;
+    max-width: 48rem;
+    padding: 0;
+    margin: 0 0 var(--site-section-space);
+    list-style: none;
+  }
+  time {
+    color: hsl(var(--ink-muted));
+    font-size: 0.875rem;
+  }
+  h2 {
+    margin-block: 0.5rem;
+    font-size: clamp(1.5rem, 3vw, 2.1rem);
+    line-height: 1.2;
+    letter-spacing: -0.04em;
+  }
+  .blog-posts p {
+    color: hsl(var(--ink-soft));
+    line-height: 1.65;
+  }
+</style>

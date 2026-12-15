@@ -2,18 +2,18 @@
   <a href="README.md">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/hero-dark.svg">
-      <img src="docs/assets/readme/hero-light.svg" alt="santi020k auth — Shared authentication. Application-owned boundaries." width="1200" height="360">
+      <img src="docs/assets/readme/hero-light.svg" alt="Auth by santi020k — Shared authentication. Application-owned boundaries." width="1200" height="360">
     </picture>
   </a>
 </p>
 
-<h1 align="center">santi020k auth</h1>
+<h1 align="center">Auth by santi020k</h1>
 
 <p align="center">Reusable authentication with application-owned identities and security boundaries.</p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-13967e?style=flat-square" alt="License: MIT"></a>
-  <a href="package.json"><img src="https://img.shields.io/badge/workspace-Monorepo-246548?style=flat-square" alt="Workspace: Monorepo"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-14665c?style=flat-square" alt="License: MIT"></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/workspace-Monorepo-165f56?style=flat-square" alt="Workspace: Monorepo"></a>
 </p>
 
 Reusable authentication policy for Santiago-owned applications. The first adapter is
@@ -55,6 +55,8 @@ middleware, explicit lifecycle helpers, reusable contract fixtures, and a local-
 
 ## Workspace
 
+Private Lumen integrations provide email-code and passkey sign-in for [Astro](integrations/auth-lumen-astro/README.md), [React and other web frameworks](integrations/auth-lumen-web/README.md).
+
 - `packages/auth-cloudflare`, `packages/auth-client`, `packages/auth-hono`, `packages/auth-machine`, `packages/auth-migrations`,
   `packages/auth-email-resend`, `packages/auth-recovery`, `packages/auth-testing`: the fixed-version release group
   described above.
@@ -71,16 +73,19 @@ replace an existing login system until its own migration, compatibility, recover
 
 ## Develop
 
-Requirements: Node.js 22.22.3 or newer and pnpm 12.6.0.
+Workspace requirements: Node.js 22.23.4 or newer and pnpm 12.6.0.
 
 ```sh
 pnpm install
+pnpm --filter './packages/*' run build
 pnpm --filter @santi020k/auth-playground run db:apply
 pnpm dev:playground
 ```
 
-Open `http://127.0.0.1:8793`. The playground stores codes in its local D1 mailbox and reveals the latest code only on
-localhost while `ALLOW_LOCAL_CODE` is explicitly enabled. That route returns 404 in every other configuration.
+Open [the local playground](http://localhost:8793) and try email sign-in, passkey enrollment, the session inspector,
+or the machine-credential check. The [playground scenarios](apps/playground/README.md#scenarios) cover expected
+results, agent consent and revocation, and the source behind each example. The local D1 inbox requires localhost and
+the explicit `ALLOW_LOCAL_CODE` flag.
 
 Run the documentation website separately:
 
@@ -88,8 +93,8 @@ Run the documentation website separately:
 pnpm dev:website
 ```
 
-Open `http://127.0.0.1:4393`. The [documentation design guide](docs/design-guide.md) defines the forest-green visual
-system, Lumen 5 components, responsive navigation, themes, and reduced-motion behavior.
+Open `http://127.0.0.1:4393`. The [documentation design guide](docs/design-guide.md) defines the teal, cream, and coral visual
+system, Lumen 6 components, responsive navigation, themes, and reduced-motion behavior.
 
 Before integrating a real application, copy and review the schema migration, configure a unique `AUTH_SECRET`, cookie
 prefix, origin, and either `OWNER_EMAIL` or an application-owned member lookup, then connect a real transactional email
@@ -115,8 +120,8 @@ integration tests, desktop and mobile website E2E/accessibility behavior, packag
 advisories. The website build also generates deterministic route-specific social cards with `@santi020k/og`; verification checks
 the images for freshness and audits the built canonical, robots, Open Graph, X, structured-data, sitemap, and asset
 contracts. CI uses [affected application checks](docs/affected-ci.md) for ordinary app-only pull requests and the
-complete gate for package changes and releases. CodeQL and dependency review are ready to activate when the repository is
-public or its GitHub plan supports Advanced Security for private repositories.
+complete gate for package changes and releases. CodeQL and dependency review also run on pull requests in the public
+repository.
 
 See [production readiness](docs/production-readiness.md) for the exact evidence required before deploying the website or
 making the packages public. A green local gate is necessary but does not prove a Cloudflare deployment, real email
@@ -148,6 +153,7 @@ Copyright 2026 [Santiago Molina](https://santi020k.com). Licensed under MIT.
 | Resource                                                           | Use it for                                      |
 | ------------------------------------------------------------------ | ----------------------------------------------- |
 | [`@santi020k/auth-cloudflare`](packages/auth-cloudflare/README.md) | Focused installation and usage reference.       |
+| [Upgrade guide](docs/upgrading.md)                                 | Consumer steps between releases.                |
 | [Documentation](docs)                                              | Project reference and operating guides.         |
 | [Repository guide](AGENTS.md)                                      | Architecture, conventions, and required checks. |
 

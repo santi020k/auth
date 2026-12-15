@@ -1,8 +1,68 @@
 {
   "generatorVersion": "1.2.2",
   "routes": {
+    "/blog": {
+      "alt": "Auth blog — two applications with separate identity databases",
+      "description": "Notes on building reusable sign-in for applications that own their identity data.",
+      "images": [
+        {
+          "format": "webp",
+          "height": 630,
+          "output": "blog.webp",
+          "primary": true,
+          "url": "/og/blog.webp?v=7161bcd224e6",
+          "version": "7161bcd224e6",
+          "width": 1200
+        }
+      ],
+      "pathname": "/blog",
+      "schemaTypes": [
+        "CollectionPage"
+      ],
+      "title": "Blog"
+    },
+    "/blog/shared-auth-separate-identities": {
+      "alt": "Separate identity databases behind a shared authentication implementation",
+      "description": "How Auth shares email-code and passkey sign-in while each app owns its accounts and sessions.",
+      "images": [
+        {
+          "format": "webp",
+          "height": 630,
+          "output": "shared-auth-separate-identities.webp",
+          "primary": true,
+          "url": "/og/shared-auth-separate-identities.webp?v=774bb35b6b7a",
+          "version": "774bb35b6b7a",
+          "width": 1200
+        }
+      ],
+      "pathname": "/blog/shared-auth-separate-identities",
+      "schemaTypes": [
+        "BlogPosting"
+      ],
+      "title": "Shared auth, separate identities"
+    },
+    "/quickstart": {
+      "alt": "Auth by santi020k — Cloudflare authentication quickstart",
+      "description": "Install and verify email-code and passkey sign-in for a Hono Worker with Cloudflare D1.",
+      "images": [
+        {
+          "format": "webp",
+          "height": 630,
+          "output": "quickstart.webp",
+          "primary": true,
+          "url": "/og/quickstart.webp?v=fe00846f9144",
+          "version": "fe00846f9144",
+          "width": 1200
+        }
+      ],
+      "pathname": "/quickstart",
+      "schemaTypes": [
+        "WebPage"
+      ],
+      "title": "Cloudflare quickstart"
+    },
     "/packages": {
-      "alt": "santi020k auth — reusable authentication package responsibilities",
+      "alt": "Auth by santi020k — reusable authentication package responsibilities",
       "description": "Choose and operate authentication packages for browser, server, machine, migration, recovery, email, and testing boundaries.",
       "images": [
         {
@@ -10,8 +70,8 @@
           "height": 630,
           "output": "packages.webp",
           "primary": true,
-          "url": "/og/packages.webp?v=8fdab0ea6be8",
-          "version": "8fdab0ea6be8",
+          "url": "/og/packages.webp?v=2a355e7ee78e",
+          "version": "2a355e7ee78e",
           "width": 1200
         }
       ],
@@ -22,7 +82,7 @@
       "title": "Package guide"
     },
     "/multi-user": {
-      "alt": "santi020k auth — reusable authentication policy with isolated identity state",
+      "alt": "Auth by santi020k — reusable authentication policy with isolated identity state",
       "description": "Authenticate multiple consumer-approved accounts without sharing identities, roles, sessions, or databases between applications.",
       "images": [
         {
@@ -30,8 +90,8 @@
           "height": 630,
           "output": "multi-user.webp",
           "primary": true,
-          "url": "/og/multi-user.webp?v=21a5fe941a75",
-          "version": "21a5fe941a75",
+          "url": "/og/multi-user.webp?v=37f6be1bfe9a",
+          "version": "37f6be1bfe9a",
           "width": 1200
         }
       ],
@@ -42,7 +102,7 @@
       "title": "Multi-user authentication"
     },
     "/": {
-      "alt": "santi020k auth — reusable authentication policy with isolated identity state",
+      "alt": "Auth by santi020k — reusable authentication policy with isolated identity state",
       "description": "Email-code and passkey authentication policy for isolated Hono applications running on Cloudflare Workers and D1.",
       "images": [
         {
@@ -50,8 +110,8 @@
           "height": 630,
           "output": "home.webp",
           "primary": true,
-          "url": "/og/home.webp?v=2f6f72bb463a",
-          "version": "2f6f72bb463a",
+          "url": "/og/home.webp?v=1ed13f09d3ec",
+          "version": "1ed13f09d3ec",
           "width": 1200
         }
       ],

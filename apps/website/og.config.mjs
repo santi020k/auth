@@ -1,12 +1,30 @@
 import { definePresetConfig } from "@santi020k/og/presets";
 
-import { authSite, homePage, multiUserPage, packagesPage } from "./src/lib/seo.ts";
+import {
+  authSite,
+  blogPage,
+  homePage,
+  multiUserPage,
+  packagesPage,
+  quickstartPage,
+  sharedAuthPost,
+  siteName,
+} from "./src/lib/seo.ts";
 
 export default definePresetConfig({
   cache: {
     sources: ["public/favicon.svg", "src/lib/seo.ts"],
   },
   cards: [
+    authSite.card(blogPage, {
+      data: ({ title, description }) => ({ badge: "Blog", description, title, variant: "docs" }),
+    }),
+    authSite.card(sharedAuthPost.page, {
+      data: ({ title, description }) => ({ badge: sharedAuthPost.dateLabel, description, title, variant: "article" }),
+    }),
+    authSite.card(quickstartPage, {
+      data: ({ title, description }) => ({ badge: "Quickstart", description, title, variant: "docs" }),
+    }),
     authSite.card(packagesPage, {
       data: ({ title, description }) => ({ badge: "Package guide", description, title, variant: "docs" }),
     }),
@@ -15,7 +33,7 @@ export default definePresetConfig({
     }),
     authSite.card(homePage, {
       data: ({ title }) => ({
-        badge: "Experimental 0.x",
+        badge: "Preparing for v1",
         description: "Single-owner or multi-user email codes and passkeys for Cloudflare Workers and D1.",
         eyebrow: "Cloudflare Workers · D1 · Passkeys",
         title,
@@ -29,7 +47,7 @@ export default definePresetConfig({
     brand: {
       domain: "auth.santi020k.com",
       logo: "public/favicon.svg",
-      name: "santi020k auth",
+      name: siteName,
     },
     decoration: (_data, _context, { accent, theme }) => `
       <g transform="translate(790 164)">
@@ -81,11 +99,11 @@ export default definePresetConfig({
         <path d="M163 185v9" stroke="${accent}" stroke-width="5" stroke-linecap="round"/>
       </g>`,
     theme: {
-      accent: "#2f7658",
-      background: "#eef1e8",
-      foreground: "#13231b",
-      muted: "#66766d",
-      panel: "#fbfcf8",
+      accent: "#14665c",
+      background: "#f3f6f2",
+      foreground: "#142e30",
+      muted: "#45615f",
+      panel: "#fcfdf9",
     },
     variant: "product",
   },

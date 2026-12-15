@@ -1,0 +1,72 @@
+:root {
+  color-scheme: light dark;
+  font:
+    100% / 1.6 Inter,
+    system-ui,
+    sans-serif;
+  background: light-dark(#f6f5ed, #101f21);
+  color: light-dark(#142e30, #f6f5ed);
+}
+main {
+  max-width: 40rem;
+  margin: 8vh auto;
+  padding: 1rem;
+}
+h1 {
+  font-size: clamp(2rem, 6vw, 3.4rem);
+  letter-spacing: -0.05em;
+  line-height: 1.05;
+}
+.panel {
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid #789994;
+  border-radius: 1rem;
+}
+dl {
+  margin: 0;
+}
+dl > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.6rem 0;
+}
+dt {
+  font-weight: 650;
+}
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.panel ul {
+  margin: 0;
+  padding-inline-start: 1.5rem;
+}
+.panel code {
+  overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+button {
+  color: white;
+  background: #165f56;
+  border: 1px solid #789994;
+  border-radius: 0.5rem;
+  padding: 0.6rem 1rem;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.secondary {
+  background: transparent;
+  color: inherit;
+}
+:focus-visible {
+  outline: 3px solid light-dark(#aa492e, #ff9f80);
+  outline-offset: 3px;
+}

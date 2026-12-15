@@ -1,0 +1,79 @@
+---
+import { Icon } from "@santi020k/lumen-astro";
+
+import { siteName } from "../lib/seo";
+
+import BrandWordmark from "./BrandWordmark.astro";
+
+interface Props {
+  documentationBase: string;
+}
+
+const { documentationBase } = Astro.props;
+---
+
+<footer class="site-footer" data-lumen-preset="default" data-lumen-scheme="dark">
+  <div class="site-footer-shell">
+    <div class="footer-intro">
+      <a class="footer-brand" href={`${documentationBase}/`} aria-label={`${siteName} home`}>
+        <BrandWordmark decorative />
+      </a>
+      <p>Shared auth. Separate identities.</p>
+    </div>
+    <nav class="footer-navigation" aria-label="Footer navigation">
+      <div>
+        <h2>Documentation</h2>
+        <ul>
+          <li>
+            <a href={`${documentationBase}/`}>Home</a>
+          </li>
+          <li>
+            <a href={`${documentationBase}/quickstart`}>Quickstart</a>
+          </li>
+          <li>
+            <a href={`${documentationBase}/packages`}>Package guide</a>
+          </li>
+          <li>
+            <a href={`${documentationBase}/multi-user`}>Multi-user guide</a>
+          </li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li>
+            <a href={`${documentationBase}/#security`}>Security</a>
+          </li>
+          <li>
+            <a href={`${documentationBase}/blog`}>Blog</a>
+          </li>
+          <li>
+            <a href="https://github.com/santi020k/auth" target="_blank" rel="noopener noreferrer">
+              Source <Icon name="arrow-up-right" />
+            </a>
+          </li>
+          <li>
+            <a
+              href="https://www.npmjs.com/package/@santi020k/auth-cloudflare"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              npm package <Icon name="arrow-up-right" />
+            </a>
+          </li>
+        </ul>
+      </div>
+    </nav>
+    <div class="footer-bottom">
+      <p class="footer-credit">
+        An independent project by{" "}
+        <a href="https://santi020k.com" target="_blank" rel="noopener noreferrer">
+          Santiago Molina <Icon name="arrow-up-right" />
+        </a>
+      </p>
+      <a class="footer-top-link" href="#top">
+        Back to top <Icon name="arrow-up" />
+      </a>
+    </div>
+  </div>
+</footer>

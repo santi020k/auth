@@ -2,7 +2,7 @@
   <a href="../../README.md">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/readme/workspace-dark.svg">
-      <img src="../../docs/assets/readme/workspace-light.svg" alt="santi020k auth — Shared authentication. Application-owned boundaries." width="1200" height="220">
+      <img src="../../docs/assets/readme/workspace-light.svg" alt="Auth by santi020k — Shared authentication. Application-owned boundaries." width="1200" height="220">
     </picture>
   </a>
 </p>
@@ -35,10 +35,11 @@ and `browserOrigin` is the single exact browser origin allowed to make unsafe re
 
 ## Current status
 
-This package is already public. Version 0.4 preserves its v0.3 policy options and compatibility subpaths and prepares
-the seven split packages for public release. Publication does not replace consumer rollout validation: an application
-must still prove its own D1 migration, compatibility route, session cutover, and browser passkey flow. See the
-repository's [release process](https://github.com/santi020k/auth/blob/main/docs/releasing.md).
+All eight Auth packages are public on npm and released together as a fixed group; install them at the same exact
+version. Publication does not replace consumer rollout validation: an application must still prove its own D1
+migration, compatibility route, session cutover, and browser passkey flow. Follow the
+[upgrade guide](https://github.com/santi020k/auth/blob/main/docs/upgrading.md) when moving between versions, and see
+the repository's [release process](https://github.com/santi020k/auth/blob/main/docs/releasing.md).
 
 ## v0.3 compatibility
 
@@ -58,11 +59,14 @@ revocation, emergency-lockout, and rate-limit pruning methods. Their `resolveSes
 
 - Email OTPs are six digits, expire after ten minutes, allow five verification attempts, and are stored hashed.
 - Rate limits are enabled in every environment and use D1 rather than per-isolate memory.
-- A D1-backed pre-authentication limit also bounds rejected POST requests per Cloudflare client IP and auth path
-  before email admission; Better Auth's stricter endpoint limits still apply to requests that continue into its
-  handler.
+- A D1-backed pre-authentication limit bounds POST requests per Cloudflare client IP and auth path before email
+  admission: after 20 in 60 seconds the route returns `429 request_rate_limited` with `Retry-After`, the same for every
+  address. Better Auth's stricter endpoint limits still apply to requests that continue into its handler.
 - Only the configured owner or identities approved by the consumer may create or update an identity.
 - Unauthorized email-code requests receive the same success-shaped response without sending mail.
+- Every failed email-code sign-in returns the same `400 INVALID_OTP` response, whether the address is unknown or the
+  code is wrong, expired, or exhausted, or Better Auth's sign-in limit applies. Email-code routes the policy does not
+  use, such as password reset and email change, return 404.
 - Unsafe requests require the exact configured browser `Origin` header.
 - Native clients are opt-in (`nativeClients: true`). They may only request and verify email codes and sign out, must
   omit `Origin`, must send `X-Santi-Auth-Client: native`, and receive a signed bearer token instead of a cookie.
@@ -123,13 +127,24 @@ const ownerAuth = createOwnerAuth({
 The API must still return credentialed CORS headers for that exact browser origin. `browserOrigin` does not accept an
 origin list and does not create a shared cookie domain.
 
-`waitUntil` is required because code delivery runs outside the response path to keep approved and rejected addresses
-indistinguishable even when the provider fails. On Workers, pass `context.executionCtx.waitUntil`; do not substitute an
+`waitUntil` is required because a code request is answered before any protocol work, and Better Auth then stores and
+delivers the code outside the response path. This keeps approved and rejected addresses indistinguishable, including
+when the provider fails. On Workers, pass `context.executionCtx.waitUntil`; do not substitute an
 untracked promise that the runtime may terminate after sending the response.
 
 Set `tablePrefix` when the consumer database already contains generic tables such as `user` or `session`. Generate its
 app-owned migration with the same prefix through `@santi020k/auth-migrations`; a prefix is part of the persistent storage
 contract and must not be changed after deployment.
+
+After applying the migration, check the tables, columns, keys, and indexes with the read-only schema check. Pass the same
+prefix the policy uses:
+
+```ts
+import { checkAuthSchema } from "@santi020k/auth-cloudflare/schema";
+
+const report = await checkAuthSchema(env.AUTH_DB, { tablePrefix: "planner_v2" });
+if (!report.ok) console.error(report.findings);
+```
 
 `authorizeEmail` receives a normalized email address and is checked during code requests, identity writes, code
 delivery, and session resolution. A member rejected after signing in no longer resolves as authenticated. The package
@@ -184,7 +199,9 @@ const auth = createMultiUserAuth({
 Events cover blocked origins or credentials, pre-authentication rate limiting, suppressed and failed email-code
 delivery, code requests, session creation, scoped revocation, revoke-all, and explicit emergency lockout. Listener
 failures are isolated from the auth flow. Event payloads intentionally omit codes, cookies, session tokens, secrets,
-client IPs, and request bodies.
+client IPs, and request bodies. Monitor `email_otp_issuance_failed` for a failed membership lookup or protocol
+server error before delivery. The event contains only its type. A failed delivery callback reports
+`email_otp_delivery_failed` instead. Pass the runtime's `waitUntil` so both checks and delivery can finish.
 
 Resolved identities include `authenticatedAt` and `expiresAt` ISO timestamps. Use `isRecentAuthentication` or the Hono
 recent-authentication middleware for sensitive actions. The application still chooses the step-up method and owns the
@@ -206,11 +223,15 @@ header before Better Auth sees them, so a bearer token cannot reach passkeys, se
 routes even when paired with a copied `Origin` header. Turnstile cannot be combined with native clients, because a
 native app cannot produce a browser challenge token; configuring both throws `auth_turnstile_native_clients_unsupported`.
 
-A successful native sign-in returns the signed session token in the `set-auth-token` response header
-(`NATIVE_AUTH_TOKEN_HEADER`) and no `Set-Cookie`. The app stores it in platform secure storage and sends
+**Upgrading an application that previously enabled native login requires a session cutover.** Earlier native credentials are identical to signed browser cookies. Stop traffic to old instances and invalidate all existing app-owned sessions before reopening login on the new version. Both browser and native users of that application must sign in again. Applications that never enabled native login can keep their browser sessions. Across all applications, request a fresh email code after upgrade or a change of the active signing secret.
+
+A successful native sign-in returns an authenticated, encrypted native credential in the `set-auth-token` response header
+(`NATIVE_AUTH_TOKEN_HEADER`) and no `Set-Cookie`. Only the server can unwrap it for session validation. The app stores it in platform secure storage and sends
 `Authorization: Bearer <token>` on later requests; `resolveSession` and the Hono middleware accept it for the
 consumer's own API routes. Unsigned tokens,
 including the raw `token` field in the sign-in body, are rejected. Browser responses never expose `set-auth-token`.
+During secret rotation, existing native credentials remain valid while their issuing secret is retained in `secrets`
+or configured as `legacySecret`. Removing that secret requires users with those credentials to sign in again.
 
 ```ts
 const auth = createMultiUserAuth({
@@ -225,6 +246,11 @@ const auth = createMultiUserAuth({
 
 Use `createNativeAuthClient` from `@santi020k/auth-client/native` in the app; it sends the header, keeps the token in
 the store you provide, and never puts it in application state.
+
+## User-approved agent access
+
+Set `agentAccess` on the server to enable browser consent for OAuth-capable MCP clients. The application owns
+its consent screen, migrations, tool scopes, and disconnect policy. See the [agent access guide](../../docs/agent-access.md).
 
 ## Resources
 

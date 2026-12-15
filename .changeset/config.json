@@ -18,5 +18,10 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": ["@santi020k/auth-playground", "@santi020k/auth-website"]
+  "ignore": [
+    "@santi020k/auth-lumen-astro",
+    "@santi020k/auth-playground",
+    "@santi020k/auth-website",
+    "@santi020k/auth-lumen-web"
+  ]
 }

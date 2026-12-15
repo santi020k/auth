@@ -7,6 +7,7 @@
   "scripts": {
     "audit:seo": "santi-og audit --site dist --site-url https://auth.santi020k.com --standards",
     "build": "pnpm run generate:icons && pnpm run generate:og && astro build",
+    "build:playground": "cd local && astro build && cp ../public/favicon.svg ../public/mask-icon.svg ../public/maskable-icon.svg ../public/site.webmanifest ../../playground/dist/site/",
     "check:og": "santi-og check --config og.config.mjs",
     "clean": "rm -rf .astro .og-cache.json dist playwright-report public/og test-results",
     "deploy": "pnpm run build && wrangler deploy",
@@ -22,6 +23,7 @@
   },
   "dependencies": {
     "@astrojs/sitemap": "catalog:",
+    "@santi020k/auth-lumen-astro": "workspace:*",
     "@santi020k/lumen-astro": "catalog:"
   },
   "devDependencies": {
@@ -32,10 +34,15 @@
     "@types/node": "catalog:",
     "astro": "catalog:",
     "typescript": "catalog:",
-    "wrangler": "catalog:"
+    "wrangler": "catalog:",
+    "@santi020k/auth-lumen-web": "workspace:*",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
   },
   "engines": {
-    "node": ">=22.22.3"
+    "node": ">=22.23.4"
   },
   "license": "UNLICENSED"
 }

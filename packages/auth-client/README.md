@@ -2,7 +2,7 @@
   <a href="../../README.md">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/readme/workspace-dark.svg">
-      <img src="../../docs/assets/readme/workspace-light.svg" alt="santi020k auth — Shared authentication. Application-owned boundaries." width="1200" height="220">
+      <img src="../../docs/assets/readme/workspace-light.svg" alt="Auth by santi020k — Shared authentication. Application-owned boundaries." width="1200" height="220">
     </picture>
   </a>
 </p>
@@ -43,7 +43,7 @@ tokens private inside the client closure, and exposes only safe session summarie
 ```ts
 import { createSantiAuthHelpers } from "@santi020k/auth-client";
 
-const auth = createSantiAuthHelpers({ baseURL: "https://api.example.com" });
+const auth = createSantiAuthHelpers();
 
 const requested = await auth.requestEmailOtp("member@example.com");
 if (!requested.ok) showAuthError(requested.error);
@@ -51,6 +51,12 @@ if (!requested.ok) showAuthError(requested.error);
 const sessions = await auth.listSessions();
 if (sessions.ok) renderSessions(sessions.data);
 ```
+
+Both browser factories default to the current page origin and `/api/auth`. Pass an explicit `baseURL` for a separate
+API origin or when constructing a client outside the browser.
+
+For forms with a shared error handler, `unwrapAuthResult(await auth.requestEmailOtp(email))` returns successful data
+or throws an `Error` with the displayable message. Import `unwrapAuthResult` from the browser or native entry point.
 
 When the consumer enables Turnstile, pass its freshly issued browser token as
 `requestEmailOtp(email, { captchaResponse })`. The helper sends it only in Better Auth's `x-captcha-response` header;
@@ -69,6 +75,8 @@ When the server enables an approved social provider, `signInWithSocial(provider,
 `linkSocialAccount(provider, options)` links it to an already authenticated user. Both return a typed redirect result
 when automatic redirects are disabled. Provider credentials, allowed identities, callback routes, scopes, and
 account-linking confirmation UI remain consumer-owned.
+
+The browser stores the session in an HttpOnly cookie. See [Use the session](https://auth.santi020k.com/quickstart#sessions) for restoring identity after reload, calling a protected API, handling expiry, and signing out on one or more devices.
 
 ## Native clients
 
@@ -93,7 +101,10 @@ const result = await auth.signInWithEmailOtp("person@example.com", "123456");
 const response = await auth.fetch("/api/profile"); // sends Authorization: Bearer
 ```
 
-- The signed token is kept only in the store you provide; back it with the Keychain, Keystore, or another platform
+- Authenticated requests require a path on the configured API origin and reject redirects. Standard fetch stops at the
+  redirect. React Native's XMLHttpRequest-based fetch ignores the redirect option and still sends the redirected
+  request, so the client rejects its response instead; never redirect authenticated API routes.
+- The native credential is kept only in the store you provide; back it with the Keychain, Keystore, or another platform
   secure store, never plain local storage.
 - `getSession()` drops a token the server rejects and keeps it when the server is unreachable.
 - `signOut()` revokes the session when the server is reachable and always forgets the local token.

@@ -1,5 +1,27 @@
 # @santi020k/auth-cloudflare
 
+## 0.8.0
+
+### Minor Changes
+
+- Add an opt-in OAuth preview for user-approved MCP clients with resource-scoped access, rotating refresh tokens, and application-owned consent and revocation. Consumers enable it after applying reviewed app-owned migrations. Include optional, single-use browser approvals for scoped agent actions.
+
+### Patch Changes
+
+- Isolate native session credentials, validate client destinations, key email code digests, reject unknown auth routes before database writes, and support trusted Turnstile preflight requests. Align Better Auth, passkeys, and the OAuth provider on 1.7.30 and accept Hono 4.13.16 or newer, including Hono 5. Consumers upgrading a previously native-enabled application must invalidate its existing sessions at cutover. Request a fresh email code after upgrading.
+- Keep native session credentials valid across rotations that retain the issuing secret.
+- Answer approved and unapproved addresses identically on every email-code route. Every failed code sign-in returns
+  `400 INVALID_OTP`, including expired and exhausted codes and Better Auth's own sign-in limit, and
+  `enforceOwnerAuthRequest` answers a rejected sign-in the same way instead of `401 invalid_owner_credentials`. The
+  per-IP pre-authentication limit still returns `429 request_rate_limited` before the address is read. Unused
+  email-code routes return 404. Code requests are answered before membership checks and protocol work.
+- Report background issuance failures through `email_otp_issuance_failed` without including any request data.
+- Revoke sessions and agent grants in one D1 transaction during emergency lockout.
+- `checkAuthSchema` and `checkOwnerAuthSchema` accept `{ tablePrefix }` and check the prefixed tables and indexes.
+- Agent consent returns `callback` for display and `callbackSource` for the consent page's CSP, so a native app's
+  private-use callback shows which app receives the code instead of `"null"`. Action approval drafts recheck the
+  client and the bearer's expiry when D1 inserts them, so every returned draft can be reviewed.
+
 ## 0.7.0
 
 ### Minor Changes

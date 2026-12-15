@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import {
   createNativeAuthClient,
@@ -17,6 +21,7 @@ const sessionBody = {
 };
 
 interface RecordedRequest {
+  redirect: RequestRedirect | undefined;
   credentials: RequestCredentials | undefined;
   headers: Headers;
   method: string;
@@ -44,6 +49,7 @@ function fakeServer(routes: Record<string, (request: RecordedRequest) => Respons
   const fetchImpl: typeof fetch = (input, init) => {
     const recorded: RecordedRequest = {
       credentials: init?.credentials,
+      redirect: init?.redirect,
       headers: new Headers(init?.headers),
       method: init?.method ?? "GET",
       url: input instanceof Request ? input.url : String(input),
@@ -56,6 +62,15 @@ function fakeServer(routes: Record<string, (request: RecordedRequest) => Respons
 }
 
 void describe("native auth client", () => {
+  void it("requires a same-origin path before sending credentials", async () => {
+    const server = fakeServer({});
+    const client = createNativeAuthClient({ baseURL, tokenStore: memoryStore(signedToken), fetch: server.fetchImpl });
+    for (const path of ["//other.example/resource", "invalid"] as const) {
+      await assert.rejects(client.fetch(path as `/${string}`), /auth_client_path_invalid/u);
+    }
+    assert.equal(server.requests.length, 0);
+  });
+
   void it("signs in, stores the signed token, and attaches it as a bearer credential", async () => {
     const store = memoryStore();
     const server = fakeServer({
@@ -158,6 +173,24 @@ void describe("native auth client", () => {
     assert.equal(store.value, null);
   });
 
+  void it("clears the token while a transport holds an unread clone of a redirected sign-out response", async () => {
+    const store = memoryStore(signedToken);
+    const response = new Response(new ReadableStream<Uint8Array>());
+    Object.defineProperty(response, "redirected", { value: true });
+    const clone = response.clone();
+    const server = fakeServer({ "POST /api/auth/sign-out": () => response });
+    const client = createNativeAuthClient({ baseURL, fetch: server.fetchImpl, tokenStore: store });
+
+    try {
+      const result = await Promise.race([client.signOut(), setImmediate()]);
+      assert.equal(result?.error?.diagnostic?.message, "auth_client_redirect_rejected");
+      assert.equal(store.value, null);
+      assert.equal(response.bodyUsed, true);
+    } finally {
+      await Promise.all([response.body?.cancel(), clone.body?.cancel()]);
+    }
+  });
+
   void it("signs out locally without a request when no token is stored", async () => {
     const server = fakeServer({});
     const client = createNativeAuthClient({ baseURL, fetch: server.fetchImpl, tokenStore: memoryStore() });
@@ -200,7 +233,38 @@ void describe("native auth client", () => {
     const response = await client.fetch("/api/session");
 
     assert.equal(response.status, 200);
-    assert.equal(server.requests[0]?.headers.get("Authorization"), `Bearer ${signedToken}`);
+    const sent = server.requests[0];
+    assert.ok(sent);
+    assert.equal(sent.redirect, "error");
+    assert.equal(sent.headers.get("Authorization"), `Bearer ${signedToken}`);
+  });
+
+  void it("rejects a redirected response from a transport that follows redirects", async () => {
+    const requests: string[] = [];
+    const server = createServer((request, response) => {
+      requests.push(request.url ?? "");
+      if (request.url === "/api/profile") response.writeHead(302, { Location: "/elsewhere" }).end();
+      else response.writeHead(200, { "Content-Type": "application/json" }).end('{"leaked":true}');
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const { port } = server.address() as AddressInfo;
+      const client = createNativeAuthClient({
+        baseURL: `http://127.0.0.1:${String(port)}`,
+        // Like React Native's XMLHttpRequest-based fetch, this transport ignores `redirect: "error"`.
+        fetch: (input, init) => fetch(input, { ...init, redirect: "follow" }),
+        tokenStore: memoryStore(signedToken),
+      });
+
+      await assert.rejects(client.fetch("/api/profile"), /auth_client_redirect_rejected/u);
+      // The transport still sent the redirected request; the client only keeps its response from the application.
+      assert.deepEqual(requests, ["/api/profile", "/elsewhere"]);
+      assert.equal((await client.fetch("/elsewhere#section")).status, 200);
+    } finally {
+      server.close();
+      await once(server, "close");
+    }
   });
 
   void it("rejects unsafe base URLs", () => {

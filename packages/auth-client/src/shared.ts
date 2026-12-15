@@ -22,6 +22,12 @@ export interface AuthClientErrorDiagnostic {
 export type AuthClientResult<T> =
   { data: T; error: null; ok: true } | { data: null; error: AuthClientFailure; ok: false };
 
+/** Return successful data or throw the displayable message for a shared UI error handler. */
+export function unwrapAuthResult<T>(result: AuthClientResult<T>): T {
+  if (!result.ok) throw new Error(result.error.message);
+  return result.data;
+}
+
 export interface AuthClientSessionIdentity {
   authenticatedAt: string;
   email: string;

@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { D1Database } from "@cloudflare/workers-types";
+import { createAuthD1TestHarness } from "@santi020k/auth-testing";
 import { Miniflare } from "miniflare";
 
 import { checkAuthSchema, checkOwnerAuthSchema } from "../src/schema.js";
@@ -189,6 +190,48 @@ void describe("checkOwnerAuthSchema", () => {
       assert.deepEqual(await checkOwnerAuthSchema(database), { findings: [], ok: true });
     } finally {
       await miniflare.dispose();
+    }
+  });
+
+  void it("checks the tables and indexes of a prefixed schema", async () => {
+    const harness = await createAuthD1TestHarness({ tablePrefix: "isolated" });
+    try {
+      assert.deepEqual(await checkAuthSchema(harness.database, { tablePrefix: "isolated" }), {
+        findings: [],
+        ok: true,
+      });
+
+      const unprefixed = await checkAuthSchema(harness.database);
+      assert.equal(unprefixed.ok, false);
+      assert.ok(unprefixed.findings.some((finding) => finding.kind === "missing_table" && finding.table === "user"));
+
+      await harness.database.prepare('DROP INDEX "isolated_session_userId_idx"').run();
+      assert.deepEqual(await checkOwnerAuthSchema(harness.database, { tablePrefix: "isolated" }), {
+        findings: [
+          {
+            columns: ["userId"],
+            index: "isolated_session_userId_idx",
+            kind: "missing_index",
+            table: "isolated_session",
+          },
+        ],
+        ok: false,
+      });
+    } finally {
+      await harness.dispose();
+    }
+  });
+
+  void it("checks a prefixed schema whose prefix starts with sqlite", async () => {
+    // cspell:ignore sqlitedb
+    const harness = await createAuthD1TestHarness({ tablePrefix: "sqlitedb" });
+    try {
+      assert.deepEqual(await checkOwnerAuthSchema(harness.database, { tablePrefix: "sqlitedb" }), {
+        findings: [],
+        ok: true,
+      });
+    } finally {
+      await harness.dispose();
     }
   });
 });

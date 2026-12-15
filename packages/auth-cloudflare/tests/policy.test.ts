@@ -233,11 +233,9 @@ void describe("owner auth policy", () => {
       }),
     );
     assert.ok(response);
-    assert.equal(response.status, 401);
-    assert.deepEqual(await response.json(), {
-      code: "invalid_owner_credentials",
-      message: "invalid_owner_credentials",
-    });
+    // The same answer Better Auth gives the owner for a wrong code.
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { code: "INVALID_OTP", message: "Invalid OTP" });
   });
 
   void it("ignores requests outside the configured auth boundary", async () => {
@@ -249,6 +247,36 @@ void describe("owner auth policy", () => {
       }),
     );
     assert.equal(response, null);
+  });
+
+  void it("allows the CAPTCHA response header only for an enabled, trusted browser origin", async () => {
+    const baseURL = "https://api.planner.example.com";
+    const browserOrigin = "https://planner.example.com";
+    for (const enabled of [false, true]) {
+      const config = options({
+        baseURL,
+        browserOrigin,
+        ...(enabled ? { turnstile: { secretKey: "test-turnstile-secret-key" } } : {}),
+      });
+      const policy = resolveOwnerAuthPolicy(config);
+      for (const origin of [browserOrigin, "https://other.example.com"]) {
+        const response = await enforceOwnerAuthRequest(
+          policy,
+          new Request(baseURL + "/api/auth/email-otp/send-verification-otp", {
+            headers: {
+              Origin: origin,
+              "Access-Control-Request-Headers": "content-type, x-captcha-response",
+              "Access-Control-Request-Method": "POST",
+            },
+            method: "OPTIONS",
+          }),
+        );
+        assert.ok(response);
+        assert.equal(response.status, enabled && origin === browserOrigin ? 204 : 403);
+        if (response.status === 204)
+          assert.match(response.headers.get("Access-Control-Allow-Headers") ?? "", /x-captcha-response/u);
+      }
+    }
   });
 
   void it("handles an allowed split-origin preflight with credentialed CORS", async () => {

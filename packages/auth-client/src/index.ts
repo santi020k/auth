@@ -23,7 +23,7 @@ export type {
   AuthClientResult,
   AuthClientSessionIdentity,
 } from "./shared.js";
-export { normalizeAuthClientError } from "./shared.js";
+export { normalizeAuthClientError, unwrapAuthResult } from "./shared.js";
 
 export interface AuthClientSessionSummary {
   createdAt: string;
@@ -296,15 +296,16 @@ async function listPasskeys(raw: SantiAuthClient): Promise<AuthClientResult<read
   }
 }
 
-export function resolveAuthClientOptions(options: AuthClientOptions): Required<AuthClientOptions> {
+export function resolveAuthClientOptions(options: Partial<AuthClientOptions> = {}): Required<AuthClientOptions> {
+  const origin = options.baseURL ?? (typeof window === "undefined" ? undefined : window.location.origin);
+  if (origin === undefined) throw new Error("auth_client_base_url_required");
   return {
     basePath: normalizeBasePath(options.basePath),
-    baseURL: normalizeBaseURL(options.baseURL),
+    baseURL: normalizeBaseURL(origin),
   };
 }
 
-export function createSantiAuthClient(options: AuthClientOptions): SantiAuthClient {
-  const resolved = resolveAuthClientOptions(options);
+function createResolvedClient(resolved: Required<AuthClientOptions>): SantiAuthClient {
   return createAuthClient({
     basePath: resolved.basePath,
     baseURL: resolved.baseURL,
@@ -313,14 +314,18 @@ export function createSantiAuthClient(options: AuthClientOptions): SantiAuthClie
   });
 }
 
+export function createSantiAuthClient(options: Partial<AuthClientOptions> = {}): SantiAuthClient {
+  return createResolvedClient(resolveAuthClientOptions(options));
+}
+
 /**
  * Stable, result-based helpers for application UIs. Session tokens stay inside
  * this closure: callers revoke a session by its safe database ID after loading
  * the inventory, while Better Auth still receives its opaque token.
  */
-export function createSantiAuthHelpers(options: AuthClientOptions): SantiAuthHelpers {
+export function createSantiAuthHelpers(options: Partial<AuthClientOptions> = {}): SantiAuthHelpers {
   const resolved = resolveAuthClientOptions(options);
-  const raw = createSantiAuthClient(options);
+  const raw = createResolvedClient(resolved);
   const sessionTokens = new Map<string, string>();
 
   return {
