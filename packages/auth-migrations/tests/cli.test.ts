@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { type CliIO, runAuthMigrationsCli } from "../src/cli-lib.js";
-import { AUTH_D1_MIGRATION, createAuthD1Migration } from "../src/index.js";
+import { AUTH_D1_MIGRATION, createAuthD1Migration, generateAuthAgentMigration } from "../src/index.js";
 
 function fakeIO(stdin = ""): CliIO & { files: Map<string, string>; stderrText: string[]; stdoutText: string[] } {
   return {
@@ -58,6 +58,35 @@ void describe("auth-migrations CLI", () => {
     const io = fakeIO();
     assert.equal(await runAuthMigrationsCli(["generate", "--version", "99"], io), 1);
     assert.match(io.stderrText.join(""), /auth_migration_to_version_invalid/u);
+  });
+
+  void it("prints or saves a single agent migration with the requested prefix", async () => {
+    const io = fakeIO();
+    assert.equal(await runAuthMigrationsCli(["generate-agent", "--component", "access"], io), 0);
+    assert.equal(io.stdoutText.join(""), generateAuthAgentMigration({ component: "access" }));
+
+    for (const component of ["session-revocation", "action-approvals"] as const) {
+      const output = fakeIO();
+      const args = ["generate-agent", "--component", component, "--prefix", "demo", "--out", "agent.sql"];
+      assert.equal(await runAuthMigrationsCli(args, output), 0);
+      assert.deepEqual(output.stdoutText, []);
+      assert.equal(output.files.get("agent.sql"), generateAuthAgentMigration({ component, tablePrefix: "demo" }));
+    }
+  });
+
+  void it("rejects ambiguous or invalid agent migrations before writing output", async () => {
+    for (const args of [
+      [],
+      ["--component", "unknown"],
+      ["--component", "access", "--component", "session-revocation"],
+      ["--component", "access", "--prefix", "invalid-prefix"],
+    ]) {
+      const io = fakeIO();
+      assert.equal(await runAuthMigrationsCli(["generate-agent", ...args, "--out", "agent.sql"], io), 1);
+      assert.equal(io.files.size, 0);
+      assert.deepEqual(io.stdoutText, []);
+      assert.equal(io.stderrText.length, 1);
+    }
   });
 
   void it("plans an upgrade and reports when nothing needs to apply", async () => {

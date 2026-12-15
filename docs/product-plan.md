@@ -9,6 +9,37 @@ credentials for unattended jobs. Browser-approved MCP access is a separate previ
 adoption milestone. The public website is the product's entry point for installation, supported capabilities, release
 notes, examples, and security reporting.
 
+## v0.9 to v1
+
+v0.9 is the last planned minor release before v1. Keep fixes available on the 0.9 line while collecting stability
+evidence. The core release covers owner and team sign-in, browser passkeys and scoped machine credentials.
+Native login stays opt-in. MCP access and action approvals remain a preview until they have separate rollout evidence.
+
+### v0.9 candidate
+
+- Keep base schema version 1. Generate [agent migrations](agent-access.md#prepare-the-app-owned-schema) only on
+  request. The application reviews and applies each component.
+- Verify a fresh install and an upgrade with existing users and sessions. Check a prefixed database, revocation of
+  one session, preservation of unrelated sessions, and opt-in approval tables.
+- Use the package guide to distinguish core and preview features, the runtime requirements and where to report
+  problems. Follow [the upgrade guide](upgrading.md) for the previous version and rollback.
+- Before cutting the release, check the eight packages together from a clean revision using the
+  [release workflow](releasing.md). Review the public metadata and obtain separate publication authorization.
+
+### Evidence still needed for v1
+
+| Area                      | Acceptance evidence                                                                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Owner login               | A clean staging install with real email delivery and browser passkey registration, sign-in and sign-out across the app's own origins.                         |
+| Team login                | An independent integration with disabled-member checks, session revocation, lost-device recovery and a rollback rehearsal.                                    |
+| Machine credentials       | An app-owned job verifies its scopes, expiry, revocation and rotation without using browser credentials.                                                      |
+| Concurrent email requests | Verify the resend experience under delayed delivery, overlapping requests and retries. Confirm that operators can distinguish issuance and delivery failures. |
+| Public contract           | Review exports, migration compatibility, security support and upgrade instructions against packed consumers. Confirm a release owner and response procedure.  |
+
+Record version, migration revision, test date, browser matrix, observed outcome and rollback owner in the
+[consumer's own rollout record](consumer-integration.md#required-per-application). Keep credentials, conversations,
+identity data and recovery material out of this repository. Local D1 and browser tests cover shared behavior only.
+
 ## Starting point
 
 | Evidence from the local checkouts                                                                                                                                            | Product implication                                                                                                                              |

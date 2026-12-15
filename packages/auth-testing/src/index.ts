@@ -1,5 +1,9 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import { type AuthMigrationOptions, createAuthD1Migration } from "@santi020k/auth-migrations";
+import {
+  type AuthMigrationOptions,
+  createAuthD1Migration,
+  generateAuthAgentMigrationStatements,
+} from "@santi020k/auth-migrations";
 import { Miniflare } from "miniflare";
 
 export interface AuthD1TestHarness {
@@ -8,6 +12,8 @@ export interface AuthD1TestHarness {
 }
 
 export interface AuthD1TestHarnessOptions extends AuthMigrationOptions {
+  /** Opt into the connector schema and session revocation trigger in the isolated test database. */
+  agentAccess?: { actionApprovals?: boolean };
   compatibilityDate?: string;
   databaseName?: string;
   migration?: string;
@@ -18,6 +24,20 @@ function splitSqlStatements(sql: string): string[] {
     .split(";")
     .map((statement) => statement.trim())
     .filter(Boolean);
+}
+
+function harnessSchema(options: AuthD1TestHarnessOptions): string[] {
+  const names = options.tablePrefix === undefined ? {} : { tablePrefix: options.tablePrefix };
+  const statements = splitSqlStatements(options.migration ?? createAuthD1Migration(names));
+  if (options.agentAccess) {
+    // The revocation trigger contains semicolons. Pass the complete statement to D1.
+    statements.push(...generateAuthAgentMigrationStatements({ ...names, component: "access" }));
+    statements.push(...generateAuthAgentMigrationStatements({ ...names, component: "session-revocation" }));
+    if (options.agentAccess.actionApprovals) {
+      statements.push(...generateAuthAgentMigrationStatements({ ...names, component: "action-approvals" }));
+    }
+  }
+  return statements;
 }
 
 // Miniflare types bindings with `@cloudflare/workers-types/experimental`, while the auth packages accept the stable
@@ -36,6 +56,7 @@ function isD1Database(value: unknown): value is D1Database {
 }
 
 export async function createAuthD1TestHarness(options: AuthD1TestHarnessOptions = {}): Promise<AuthD1TestHarness> {
+  const statements = harnessSchema(options);
   const databaseName = options.databaseName ?? `auth-test-${crypto.randomUUID()}`;
   const miniflare = new Miniflare({
     workers: [
@@ -58,20 +79,18 @@ export async function createAuthD1TestHarness(options: AuthD1TestHarnessOptions 
       },
     ],
   });
-  const binding: unknown = await miniflare.getD1Database("AUTH_DB");
-  if (!isD1Database(binding)) {
+  try {
+    const database: unknown = await miniflare.getD1Database("AUTH_DB");
+    if (!isD1Database(database)) throw new Error("auth_test_d1_binding_invalid");
+    await database.batch(statements.map((statement) => database.prepare(statement)));
+    return {
+      database,
+      dispose: () => miniflare.dispose(),
+    };
+  } catch (error) {
     await miniflare.dispose();
-    throw new Error("auth_test_d1_binding_invalid");
+    throw error;
   }
-  const database = binding;
-  const migration =
-    options.migration ??
-    createAuthD1Migration(options.tablePrefix === undefined ? {} : { tablePrefix: options.tablePrefix });
-  await database.batch(splitSqlStatements(migration).map((statement) => database.prepare(statement)));
-  return {
-    database,
-    dispose: () => miniflare.dispose(),
-  };
 }
 
 export interface AuthJsonRequestOptions {

@@ -20,7 +20,7 @@
   <a href="#resources">Resources</a>
 </p>
 
-**On this page:** [Schema versioning and upgrade planning](#schema-versioning-and-upgrade-planning) · [CLI](#cli) · [Resources](#resources)
+**On this page:** [Schema versioning and upgrade planning](#schema-versioning-and-upgrade-planning) · [Agent access](#agent-access) · [CLI](#cli) · [Resources](#resources)
 
 Generates the reviewed SQLite/D1 schema used by the auth packages. Migrations remain application-owned: generate the SQL,
 review it, save it in the consumer repository, and apply it through that repository's migration workflow.
@@ -36,9 +36,9 @@ The optional prefix changes every table, foreign-key reference, and index. Use t
 
 ## Schema versioning and upgrade planning
 
-`AUTH_SCHEMA_MIGRATIONS` is the ordered, additive history of the schema; `AUTH_SCHEMA_VERSION` is the latest known
-version (`1` today, since only the base schema exists). `planAuthSchemaUpgrade` concatenates the additive SQL between
-two versions without connecting to a database:
+`AUTH_SCHEMA_MIGRATIONS` is the ordered, additive history of the base schema. `AUTH_SCHEMA_VERSION` is currently
+`1`. Optional agent migrations have their own entries in the application's migration journal.
+`planAuthSchemaUpgrade` concatenates the additive SQL between two versions without connecting to a database.
 
 ```ts
 import { planAuthSchemaUpgrade } from "@santi020k/auth-migrations";
@@ -74,7 +74,42 @@ the consumer's next migration. Omitting `appliedVersion` can validate table pres
 `"version-unknown"` instead of claiming the schema is current. `unexpectedTables` (present on an `"incompatible"`
 result) is only populated when a table prefix is set; without a prefix there is no safe way to distinguish a leftover
 auth table from the consumer's own application tables. The optional agent-access tables under the same prefix, listed
-in `AUTH_AGENT_ACCESS_TABLES`, are expected and never reported.
+in `AUTH_AGENT_ACCESS_TABLES`, are allowed. This check does not verify their structure or the revocation trigger.
+
+## Agent access
+
+After installing the base schema, generate one migration per missing component. Use the application's existing
+table prefix for every component, or omit `--prefix` for an unprefixed installation. Review and apply the files
+in order through the application's migration workflow.
+
+```sh
+auth-migrations generate-agent --component access --prefix planner_v2 --out migrations/0002_agent_access.sql
+auth-migrations generate-agent --component session-revocation --prefix planner_v2 --out migrations/0003_agent_revocation.sql
+auth-migrations generate-agent --component action-approvals --prefix planner_v2 --out migrations/0004_agent_approvals.sql
+```
+
+1. `access` creates the OAuth tables, indexes and grant generation table.
+2. `session-revocation` installs a trigger that removes access and refresh tokens when their browser session is
+   deleted. Install both components before enabling `agentAccess`.
+3. `action-approvals` adds the table and indexes for one-time decisions. Apply it only if using `actionApprovals`.
+
+For an existing connector, compare the reviewed migrations with the application's journal before generating files.
+If the access tables already exist, skip `access`. The trigger applies to future session deletions. Older installations
+may have detached tokens with a null `sessionId` in `oauthAccessToken` or `oauthRefreshToken`. Review these rows and
+handle any removal in a separate app-owned migration. The generated SQL leaves existing rows intact.
+
+The TypeScript API returns the same SQL. For tools that accept one statement at a time,
+`generateAuthAgentMigrationStatements` preserves the entire trigger body as a single statement.
+
+```ts
+import { generateAuthAgentMigration } from "@santi020k/auth-migrations";
+
+const sql = generateAuthAgentMigration({ component: "session-revocation", tablePrefix: "planner_v2" });
+```
+
+After migration, use `checkAuthSchema` from `@santi020k/auth-cloudflare/schema` with
+`{ tablePrefix: "planner_v2", agentAccess: {} }`. Pass `agentAccess: { actionApprovals: true }` to check approvals too.
+See the [agent access guide](../../docs/agent-access.md) for the remaining integration steps.
 
 ## CLI
 

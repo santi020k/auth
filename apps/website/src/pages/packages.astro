@@ -1,17 +1,30 @@
 ---
 import { Anchor, Badge, ButtonLink, Card, CodeTabs } from "@santi020k/lumen-astro";
 
+import honoPackage from "../../../../packages/auth-hono/package.json" with { type: "json" };
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { packageVersion } from "../lib/package-version";
 import { packagesPage, packagesStructuredData } from "../lib/seo";
 
 const sections = [
-  { href: "#choose", index: "01", label: "Package map" },
-  { href: "#install", index: "02", label: "Install" },
-  { href: "#machine", index: "03", label: "Machine credentials" },
-  { href: "#maintenance", index: "04", label: "Maintenance" },
-  { href: "#rollout", index: "05", label: "Consumer rollout" },
+  { href: "#capabilities", index: "01", label: "Capabilities" },
+  { href: "#choose", index: "02", label: "Package map" },
+  { href: "#install", index: "03", label: "Install" },
+  { href: "#machine", index: "04", label: "Machine credentials" },
+  { href: "#maintenance", index: "05", label: "Maintenance" },
+  { href: "#rollout", index: "06", label: "Consumer rollout" },
 ];
+
+const capabilities = [
+  ["Owner and team sign-in", "Core", "Verify email delivery and browser passkeys on the application’s own origin."],
+  ["Unattended jobs", "Core", "Issue scoped machine credentials with an expiry and store only their digests."],
+  ["Native sign-in", "Opt-in", "Enable email codes for React Native or Expo. Keep passkeys in the browser."],
+  [
+    "MCP agent access",
+    "Preview",
+    "Apply the OAuth and session revocation migrations. Test browser consent and disconnect.",
+  ],
+] as const;
 
 const installExamples = [
   {
@@ -154,8 +167,61 @@ const packages = [
     </aside>
 
     <div class="docs-content">
+      <section id="capabilities" aria-labelledby="capabilities-title">
+        <p class="docs-kicker">01 / Compatibility</p>
+        <h2 id="capabilities-title">Capabilities and support</h2>
+        <p>
+          Run the server on Cloudflare Workers with an app-owned D1 database. The packages require Node.js{" "}
+          <code>{honoPackage.engines.node}</code>. The HTTP adapter supports Hono{" "}
+          <code>{honoPackage.peerDependencies.hono}</code>.
+        </p>
+        <div class="comparison-table">
+          <table aria-label="Capability status">
+            <thead>
+              <tr>
+                <th scope="col">Capability</th>
+                <th scope="col">Status</th>
+                <th scope="col">Before rollout</th>
+              </tr>
+            </thead>
+            <tbody>
+              {capabilities.map(([name, status, requirement]) => (
+                <tr>
+                  <th scope="row">{name}</th>
+                  <td>{status}</td>
+                  <td>{requirement}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Before v1, even core APIs can change in a minor release. Review the{" "}
+          <a href="https://github.com/santi020k/auth/releases" target="_blank" rel="noopener noreferrer">
+            release notes
+          </a>{" "}
+          and the{" "}
+          <a
+            href="https://github.com/santi020k/auth/blob/main/docs/upgrading.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            upgrade guide
+          </a>{" "}
+          before changing versions.
+        </p>
+        <p>
+          Only the latest published release of <code>auth-cloudflare</code> and the <code>main</code> branch receive
+          security fixes.{" "}
+          <a href="https://github.com/santi020k/auth/security/advisories/new" target="_blank" rel="noopener noreferrer">
+            Report a vulnerability privately
+          </a>{" "}
+          and remove credentials and account data from your report.
+        </p>
+      </section>
+
       <section id="choose" aria-labelledby="choose-title">
-        <p class="docs-kicker">01 / Package map</p>
+        <p class="docs-kicker">02 / Package map</p>
         <h2 id="choose-title">Responsibility is the package boundary.</h2>
         <div class="package-guide-grid">
           {packages.map(([name, responsibility, description], index) => (
@@ -182,9 +248,9 @@ const packages = [
       </section>
 
       <section id="install" aria-labelledby="install-title">
-        <p class="docs-kicker">02 / Install</p>
+        <p class="docs-kicker">03 / Install</p>
         <h2 id="install-title">Compose the smallest useful set.</h2>
-        <p>Pin the same release version for every Auth package used by one consumer.</p>
+        <p>Pin every Auth package in your application to the same exact version.</p>
         <CodeTabs
           ariaLabel="Package installation by responsibility"
           items={installExamples}
@@ -194,7 +260,7 @@ const packages = [
       </section>
 
       <section id="machine" aria-labelledby="machine-title">
-        <p class="docs-kicker">03 / Machine credentials</p>
+        <p class="docs-kicker">04 / Machine credentials</p>
         <h2 id="machine-title">Expire, scope, rotate, and observe every automation client.</h2>
         <p>
           Machine credentials require an expiry and explicit scopes. Persist only the returned digest record, deliver
@@ -210,7 +276,7 @@ const packages = [
       </section>
 
       <section id="maintenance" aria-labelledby="maintenance-title">
-        <p class="docs-kicker">04 / Operations</p>
+        <p class="docs-kicker">05 / Operations</p>
         <h2 id="maintenance-title">Bound persistent rate-limit storage.</h2>
         <p>
           D1 rate limits survive Worker restarts. Call <code>pruneRateLimits</code> from an app-owned scheduled handler;
@@ -220,7 +286,7 @@ const packages = [
       </section>
 
       <section id="rollout" aria-labelledby="rollout-title">
-        <p class="docs-kicker">05 / Consumer rollout</p>
+        <p class="docs-kicker">06 / Consumer rollout</p>
         <h2 id="rollout-title">Publication and product cutover are separate decisions.</h2>
         <p>
           Public packages can be installed without sharing identity state. Each product still owns its additive
@@ -239,3 +305,35 @@ const packages = [
     </div>
   </div>
 </BaseLayout>
+
+<style>
+  @media (max-width: 42rem) {
+    #capabilities table {
+      min-width: 0;
+    }
+    #capabilities thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    #capabilities tbody tr {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.35rem 1rem;
+      padding: 1rem 0;
+    }
+    #capabilities tbody tr + tr {
+      border-top: 1px solid hsl(var(--line));
+    }
+    #capabilities tbody :is(th, td) {
+      border: 0;
+      padding: 0;
+    }
+    #capabilities td:last-child {
+      grid-column: 1 / -1;
+      color: hsl(var(--ink-soft));
+    }
+  }
+</style>

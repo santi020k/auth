@@ -23,6 +23,20 @@ and each package's `CHANGELOG.md` records its full history.
 5. Keep the previous exact pin and build available until those checks pass. Leave the additive tables and the
    migration history in place when you roll back.
 
+## 0.8 to 0.9 (in development)
+
+The base schema stays at version 1. Existing sign-in and machine credential integrations need no schema migration
+for the new tooling. Keep the same table prefix and package version across the application.
+
+For the optional MCP preview, follow the [agent migration guide](agent-access.md#prepare-the-app-owned-schema).
+If the v0.8 tables and revocation trigger are already installed, start with the read-only `checkAuthSchema` check.
+Review any differences before adding missing objects. Passing `agentAccess: {}` checks the connector. Set
+`actionApprovals: true` inside that option only for apps that enable the approval workflow. Use the same options
+with `createAuthD1TestHarness` in local tests.
+
+To roll back, disable newly enabled connector routes and revoke affected grants before restoring the previous
+exact pins. Keep the additive objects and migration history. Test session revocation again on the previous build.
+
 ## 0.7 to 0.8
 
 Requirements:

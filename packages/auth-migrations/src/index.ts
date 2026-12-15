@@ -1,3 +1,5 @@
+import { agentMigrations, requireAgentComponent } from "./agent.js";
+
 const PREFIX_PATTERN = /^[a-z][a-z0-9_]{0,30}$/u;
 
 export interface AuthTableNames {
@@ -11,6 +13,10 @@ export interface AuthTableNames {
 
 export interface AuthMigrationOptions {
   tablePrefix?: string;
+}
+
+export interface AuthAgentMigrationOptions extends AuthMigrationOptions {
+  component: keyof typeof agentMigrations;
 }
 
 export interface AuthSchemaCompatibilityOptions extends AuthMigrationOptions {
@@ -144,6 +150,17 @@ CREATE TABLE ${rateLimit} (
 }
 
 export const AUTH_D1_MIGRATION = createAuthD1Migration();
+
+/** Each item is a complete statement, including any trigger body with internal semicolons. */
+export function generateAuthAgentMigrationStatements(options: AuthAgentMigrationOptions): readonly string[] {
+  const prefix = normalizeAuthTablePrefix(options.tablePrefix);
+  return agentMigrations[requireAgentComponent(options.component)](prefix);
+}
+
+/** Returns one optional agent migration for the application to review and apply after the base schema. */
+export function generateAuthAgentMigration(options: AuthAgentMigrationOptions): string {
+  return generateAuthAgentMigrationStatements(options).join("\n\n") + "\n";
+}
 
 export interface AuthSchemaMigrationStep {
   readonly description: string;

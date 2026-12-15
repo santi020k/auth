@@ -250,7 +250,28 @@ the store you provide, and never puts it in application state.
 ## User-approved agent access
 
 Set `agentAccess` on the server to enable browser consent for OAuth-capable MCP clients. The application owns
-its consent screen, migrations, tool scopes, and disconnect policy. See the [agent access guide](../../docs/agent-access.md).
+its consent screen, migrations, tool scopes, and disconnect policy. Generate the `access` and `session-revocation`
+migrations with `@santi020k/auth-migrations`. Include `action-approvals` only if the app uses per-action approvals.
+Review and apply them in the application before enabling the feature.
+
+Both `checkAuthSchema` and `checkOwnerAuthSchema` check only the base schema by default. Pass `agentAccess: {}` to
+also check the OAuth and grant tables, their columns, primary, unique and foreign keys, indexes, and the named
+revocation trigger on the session table. For an application that also enables approvals, use the same table prefix
+as its policy and migrations.
+
+```ts
+import { checkAuthSchema } from "@santi020k/auth-cloudflare/schema";
+
+const report = await checkAuthSchema(env.AUTH_DB, {
+  tablePrefix: "planner_v2",
+  agentAccess: { actionApprovals: true },
+});
+if (!report.ok) console.error(report.findings);
+```
+
+The check reads schema metadata in one D1 batch. It uses two queries for the base schema or four with agent access,
+including approvals. Review the trigger body and verify session revocation and consent on the application's own
+origin. Follow the [agent access guide](../../docs/agent-access.md).
 
 ## Resources
 

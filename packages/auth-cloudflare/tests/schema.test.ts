@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import type { D1Database } from "@cloudflare/workers-types";
+import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { createAuthD1TestHarness } from "@santi020k/auth-testing";
 import { Miniflare } from "miniflare";
 
@@ -230,6 +230,195 @@ void describe("checkOwnerAuthSchema", () => {
         findings: [],
         ok: true,
       });
+    } finally {
+      await harness.dispose();
+    }
+  });
+});
+
+void describe("optional agent schema checks", () => {
+  for (const tablePrefix of ["", "team"]) {
+    void it(`batches read-only metadata for ${tablePrefix || "unprefixed"} tables with and without agent access`, async () => {
+      const options = { tablePrefix, agentAccess: { actionApprovals: true } };
+      const harness = await createAuthD1TestHarness(options);
+      try {
+        const batchSizes: number[] = [];
+        let prepared = 0;
+        const counted = new Proxy(harness.database, {
+          get(target, property) {
+            if (property === "prepare") {
+              return (sql: string) => {
+                prepared += 1;
+                return target.prepare(sql);
+              };
+            }
+            if (property === "batch") {
+              return async (statements: D1PreparedStatement[]) => {
+                batchSizes.push(statements.length);
+                const results = await target.batch(statements);
+                for (const result of results) assert.equal(result.meta.rows_written, 0);
+                return results;
+              };
+            }
+            throw new Error(`Unexpected database operation ${String(property)}`);
+          },
+        });
+        assert.deepEqual(await checkOwnerAuthSchema(counted, { tablePrefix }), { findings: [], ok: true });
+        assert.deepEqual(await checkAuthSchema(counted, options), { findings: [], ok: true });
+        assert.deepEqual(batchSizes, [2, 4]);
+        assert.equal(prepared, 6);
+      } finally {
+        await harness.dispose();
+      }
+    });
+  }
+
+  void it("reports the missing access schema without applying any migration", async () => {
+    const harness = await createAuthD1TestHarness();
+    const { database } = harness;
+    try {
+      const snapshot = async () =>
+        (await database.prepare("SELECT name, sql FROM sqlite_schema ORDER BY name").all()).results;
+      const before = await snapshot();
+      assert.deepEqual(await checkAuthSchema(database, { agentAccess: {} }), {
+        ok: false,
+        findings: [
+          { kind: "missing_table", table: "oauthClient" },
+          { kind: "missing_table", table: "oauthResource" },
+          { kind: "missing_table", table: "oauthClientResource" },
+          { kind: "missing_table", table: "oauthRefreshToken" },
+          { kind: "missing_table", table: "oauthAccessToken" },
+          { kind: "missing_table", table: "oauthConsent" },
+          { kind: "missing_table", table: "oauthClientAssertion" },
+          { kind: "missing_table", table: "agentGrantGeneration" },
+          { kind: "missing_trigger", table: "session", trigger: "agentSessionRevokeGrants" },
+        ],
+      });
+      assert.deepEqual(await snapshot(), before);
+      assert.deepEqual(await checkOwnerAuthSchema(database), { findings: [], ok: true });
+    } finally {
+      await harness.dispose();
+    }
+  });
+
+  void it("accepts the generated access schema and checks approvals only on request", async () => {
+    const harness = await createAuthD1TestHarness({ agentAccess: {} });
+    try {
+      assert.deepEqual(await checkAuthSchema(harness.database, { agentAccess: {} }), { findings: [], ok: true });
+      assert.deepEqual(await checkOwnerAuthSchema(harness.database, { agentAccess: { actionApprovals: true } }), {
+        findings: [{ kind: "missing_table", table: "agentActionApproval" }],
+        ok: false,
+      });
+    } finally {
+      await harness.dispose();
+    }
+  });
+
+  void it("requires the prefixed revocation trigger on the matching session table", async () => {
+    const options = { tablePrefix: "team", agentAccess: { actionApprovals: true } };
+    const harness = await createAuthD1TestHarness(options);
+    const { database } = harness;
+    try {
+      assert.deepEqual(await checkOwnerAuthSchema(database, options), { findings: [], ok: true });
+      await database.prepare('DROP TRIGGER "team_agentSessionRevokeGrants"').run();
+      const missing = {
+        findings: [{ kind: "missing_trigger", table: "team_session", trigger: "team_agentSessionRevokeGrants" }],
+        ok: false,
+      };
+      assert.deepEqual(await checkAuthSchema(database, options), missing);
+      await database
+        .prepare('CREATE TRIGGER "team_agentSessionRevokeGrants" BEFORE DELETE ON "team_user" BEGIN SELECT 1; END')
+        .run();
+      assert.deepEqual(await checkAuthSchema(database, options), missing);
+      assert.deepEqual(await checkAuthSchema(database, { tablePrefix: "team" }), { findings: [], ok: true });
+    } finally {
+      await harness.dispose();
+    }
+  });
+
+  void it("reports malformed agent columns, keys and named indexes", async () => {
+    const options = { agentAccess: {} };
+    const harness = await createAuthD1TestHarness(options);
+    try {
+      await applySql(
+        harness.database,
+        `
+        ALTER TABLE "oauthResource" DROP COLUMN "policyVersion";
+        DROP INDEX "oauthClientResource_clientId_resourceId_uidx";
+        CREATE INDEX "oauthClientResource_clientId_resourceId_uidx" ON "oauthClientResource" ("clientId", "resourceId");
+        DROP INDEX "oauthRefreshToken_sessionId_idx";
+        CREATE INDEX "oauthRefreshToken_sessionId_idx" ON "oauthRefreshToken" ("userId");
+        DROP TABLE "agentGrantGeneration";
+        CREATE TABLE "agentGrantGeneration" ("userId" TEXT REFERENCES "user"("id") ON DELETE CASCADE, "generation" TEXT);
+      `,
+      );
+      assert.deepEqual(await checkAuthSchema(harness.database, options), {
+        ok: false,
+        findings: [
+          { kind: "missing_column", column: "policyVersion", table: "oauthResource" },
+          { kind: "missing_unique_constraint", columns: ["clientId", "resourceId"], table: "oauthClientResource" },
+          {
+            kind: "missing_index",
+            columns: ["clientId", "resourceId"],
+            index: "oauthClientResource_clientId_resourceId_uidx",
+            table: "oauthClientResource",
+          },
+          {
+            kind: "missing_index",
+            columns: ["sessionId"],
+            index: "oauthRefreshToken_sessionId_idx",
+            table: "oauthRefreshToken",
+          },
+          { kind: "missing_primary_key", columns: ["userId"], table: "agentGrantGeneration" },
+        ],
+      });
+    } finally {
+      await harness.dispose();
+    }
+  });
+
+  void it("checks the approval token reference and complete index under the same prefix", async () => {
+    const options = { tablePrefix: "team", agentAccess: { actionApprovals: true } };
+    const harness = await createAuthD1TestHarness(options);
+    try {
+      await applySql(
+        harness.database,
+        `
+        DROP TABLE "team_agentActionApproval";
+        CREATE TABLE "team_agentActionApproval" (
+          "id" TEXT PRIMARY KEY, "tokenId" TEXT REFERENCES "oauthAccessToken"("id") ON DELETE CASCADE,
+          "clientId" TEXT, "resource" TEXT, "scope" TEXT, "details" TEXT, "expiresAt" INTEGER, "decision" TEXT
+        );
+        CREATE INDEX "team_agentActionApproval_tokenId_idx" ON "team_agentActionApproval" ("tokenId") WHERE "decision" IS NULL;
+        CREATE INDEX "team_agentActionApproval_expiresAt_idx" ON "team_agentActionApproval" ("expiresAt");
+      `,
+      );
+      assert.deepEqual(await checkAuthSchema(harness.database, options), {
+        ok: false,
+        findings: [
+          {
+            kind: "missing_index",
+            columns: ["tokenId"],
+            index: "team_agentActionApproval_tokenId_idx",
+            table: "team_agentActionApproval",
+          },
+          {
+            kind: "missing_foreign_key",
+            column: "tokenId",
+            referencesTable: "team_oauthAccessToken",
+            referencesColumn: "id",
+            onDelete: "CASCADE",
+            table: "team_agentActionApproval",
+          },
+        ],
+      });
+      assert.deepEqual(
+        await checkAuthSchema(harness.database, { tablePrefix: "team", agentAccess: { actionApprovals: false } }),
+        {
+          findings: [],
+          ok: true,
+        },
+      );
     } finally {
       await harness.dispose();
     }

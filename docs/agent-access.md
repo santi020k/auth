@@ -22,12 +22,39 @@ const auth = createMultiUserAuth({
 });
 ```
 
-Copy and review the [OAuth tables](../apps/playground/migrations/0003_agent_access.sql) and
-[session revocation](../apps/playground/migrations/0006_agent_session_revocation.sql) D1 migrations in the consumer's
-migration directory before enabling the option. If the consumer configures `tablePrefix`, apply it to the OAuth and grant
-tables, their indexes and triggers, and the references to the existing user and session tables. The provider initializes
-the configured resource row after the migrations. The schema compatibility check in `@santi020k/auth-migrations`
-accepts these prefixed tables.
+### Prepare the app-owned schema
+
+The v0.9 candidate adds `generate-agent`. On v0.8 use the reviewed [OAuth tables](../apps/playground/migrations/0003_agent_access.sql)
+and [session revocation](../apps/playground/migrations/0006_agent_session_revocation.sql) as references. Match the
+app's prefix on tables, foreign keys, indexes and triggers. The playground mailbox and mock invitation tables belong
+only to the local demo.
+
+For a new connector on an existing base schema, choose unused migration numbers and the same prefix as the Worker.
+Omit `--prefix` for unprefixed tables. Generate each file once, review its SQL and commit it to the application.
+
+```sh
+pnpm exec auth-migrations generate-agent --component access --prefix team --out migrations/0010_agent_access.sql
+pnpm exec auth-migrations generate-agent --component session-revocation --prefix team --out migrations/0011_agent_revocation.sql
+```
+
+Apply the files in order through the application's migration runner. The second file creates a trigger to remove
+grants when their approving session ends. If an earlier connector already has some of these objects, compare the
+existing schema and generate only missing components. Before enabling a legacy connector, review any grants whose
+session has already been deleted. The generated trigger covers future deletions. It leaves existing rows untouched.
+
+Run the read-only check against the application's staging binding before enabling the connector.
+
+```ts
+import { checkAuthSchema } from "@santi020k/auth-cloudflare/schema";
+
+const report = await checkAuthSchema(env.AUTH_DB, { tablePrefix: "team", agentAccess: {} });
+if (!report.ok) throw new Error("Agent schema needs review");
+```
+
+Check a real sign-out in staging as well. Confirm that access and refresh stop for the signed-out session and that
+an unrelated session still works. The provider initializes the resource row when the connector starts.
+
+### Wire the routes
 
 With the default `/api/auth` base path, wire the following routes. Keep the existing Auth handler mounted on
 `/api/auth/*`.
@@ -75,9 +102,10 @@ Cuentas currently owns its calendar roles and tools, deployment, and separate si
 
 ## Request approval for one action
 
-Set `agentAccess.actionApprovals` to `true` after reviewing and applying the
-[additional D1 migration](../apps/playground/migrations/0004_agent_action_approvals.sql). Apply the application's
-table prefix to the table, indexes, and OAuth foreign key. Existing agent integrations can enable this independently.
+Generate the [additional D1 migration](../apps/playground/migrations/0004_agent_action_approvals.sql) independently
+with `pnpm exec auth-migrations generate-agent --component action-approvals --prefix team`. Review and apply it
+through the same app-owned workflow. Pass `agentAccess: { actionApprovals: true }` to the schema check, then enable
+`agentAccess.actionApprovals` in the application.
 
 Give each action its own scope, such as `invitation:draft`. In the tool handler, validate the inputs, check the
 user's permission on the selected resource, and supply the complete details the user will review.

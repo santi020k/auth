@@ -36,6 +36,11 @@ try {
 }
 ```
 
+By default the harness installs the base schema. Pass `agentAccess: {}` to include the optional OAuth tables
+and session revocation trigger, or `agentAccess: { actionApprovals: true }` to add one-time action approvals too.
+The same `tablePrefix` applies to every component. If you supply a custom `migration`, use it for the base tables
+only and keep the trigger in the generated agent migration. These fixtures affect only the isolated Miniflare database.
+
 `createAuthContractFixtures()` supplies transport-level vectors for session expiry, session revocation, rate limiting,
 and exact-origin enforcement. Each vector includes its setup prerequisite so consumers remain responsible for arranging
 state through their public API and isolated database. `createConsumerIsolationFixtures()` supplies distinct table and
