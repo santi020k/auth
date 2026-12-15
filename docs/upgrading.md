@@ -52,7 +52,7 @@ Behavior changes:
   new `email_otp_issuance_failed` event for background failures before delivery.
 - **Emergency lockout:** with agent access enabled, revoking sessions and disconnecting grants now share one D1
   transaction. If it fails, neither operation commits. Report the failure and retry the lockout.
-- **Browser client:** `createAuthClient()` without a base URL now uses the current page origin. Pass an explicit URL
+- **Browser client:** `createSantiAuthClient()` without a base URL now uses the current page origin. Pass an explicit URL
   when the auth API is on another origin or when the client is constructed outside a browser.
 - **Native client:** authenticated requests reject redirects and only accept paths on the configured API origin. On
   React Native, whose fetch follows redirects, the client rejects the redirected response, so serve authenticated API

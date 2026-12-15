@@ -117,6 +117,15 @@ export async function exerciseAgentConnector(page: Page, callback: string): Prom
     await page.goto(`/api/auth/oauth2/authorize?${parameters}`);
     if (signIn) await expect(page).toHaveURL(/\/\?[^#]+sig=/u);
     if (signIn === "code") {
+      // Simulate the previous mailbox row still being visible on the first read after sending.
+      const mailbox = await page.request.get("/api/dev/latest-code");
+      const previous = (await mailbox.json()) as { createdAt: number } | null;
+      const createdAt = previous?.createdAt ?? 0;
+      await page.route(
+        "**/api/dev/latest-code",
+        (route) => route.fulfill({ json: { createdAt, email: "owner@example.com", otp: "stale" } }),
+        { times: 2 },
+      );
       await page.getByRole("button", { name: "Generate local code" }).click();
       await expect(page.locator("#status")).toHaveText("Code generated locally and filled in.");
       await page.getByRole("button", { name: "Verify code" }).click();

@@ -101,27 +101,46 @@ function resumeAgentAuthorization(): boolean {
   return true;
 }
 
+async function readLocalMailbox(): Promise<{ createdAt: number; email: string; otp: string } | null> {
+  const response = await fetch("/api/dev/latest-code", { cache: "no-store", headers: { Accept: "application/json" } });
+  if (!response.ok) throw new Error("The local code inbox is unavailable.");
+  const latest: unknown = await response.json();
+  if (
+    typeof latest !== "object" ||
+    latest === null ||
+    !("createdAt" in latest) ||
+    typeof latest.createdAt !== "number" ||
+    !("email" in latest) ||
+    typeof latest.email !== "string" ||
+    !("otp" in latest) ||
+    typeof latest.otp !== "string"
+  )
+    return null;
+  return { createdAt: latest.createdAt, email: latest.email, otp: latest.otp };
+}
+
+async function requestLocalCode(address: string): Promise<string> {
+  const previous = await readLocalMailbox();
+  unwrapAuthResult(await authClient.requestEmailOtp(address));
+  // The Worker acknowledges the request before the local mailbox write completes.
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const row = await readLocalMailbox();
+    if (row?.email === address && row.createdAt > (previous?.createdAt ?? 0)) return row.otp;
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 100);
+    });
+  }
+  throw new Error("No new local code was captured for this email.");
+}
+
 requiredElement(document.getElementById("request-code")).addEventListener("submit", (event) => {
   event.preventDefault();
   void run(async () => {
     otp.value = "";
     const requestedEmail = email.value.trim().toLowerCase();
-    unwrapAuthResult(await authClient.requestEmailOtp(requestedEmail));
-    const response = await fetch("/api/dev/latest-code", { headers: { Accept: "application/json" } });
-    if (!response.ok) throw new Error("The local code inbox is unavailable.");
-    const latest: unknown = await response.json();
-    if (
-      typeof latest !== "object" ||
-      latest === null ||
-      !("email" in latest) ||
-      latest.email !== requestedEmail ||
-      !("otp" in latest) ||
-      typeof latest.otp !== "string"
-    ) {
-      throw new Error("No local code was captured for this email.");
-    }
+    const code = await requestLocalCode(requestedEmail);
     if (email.value.trim().toLowerCase() === requestedEmail) {
-      otp.value = latest.otp;
+      otp.value = code;
       otp.focus();
       return "Code generated locally and filled in.";
     }

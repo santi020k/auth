@@ -128,8 +128,15 @@ test("registers a passkey and verifies user-approved agent access", async ({ age
 
     await page.goto("/sign-in");
     await page.getByLabel("Email address").fill("owner@example.com");
+    const previous = (await (await page.request.get("/api/dev/latest-code")).json()) as { createdAt: number } | null;
     await page.getByRole("button", { name: "Email me a code" }).click();
     await expect(page.getByLabel("Sign-in code")).toBeFocused();
+    await expect
+      .poll(async () => {
+        const result = (await (await page.request.get("/api/dev/latest-code")).json()) as { createdAt: number } | null;
+        return result?.createdAt ?? 0;
+      })
+      .toBeGreaterThan(previous?.createdAt ?? 0);
     const mailbox = await page.request.get("/api/dev/latest-code");
     const latest = (await mailbox.json()) as { otp: string };
     await page.getByLabel("Sign-in code").fill(latest.otp);
