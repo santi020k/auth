@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import {
   createNativeAuthClient,
@@ -170,6 +171,24 @@ void describe("native auth client", () => {
 
     assert.equal(result.ok, false);
     assert.equal(store.value, null);
+  });
+
+  void it("clears the token while a transport holds an unread clone of a redirected sign-out response", async () => {
+    const store = memoryStore(signedToken);
+    const response = new Response(new ReadableStream<Uint8Array>());
+    Object.defineProperty(response, "redirected", { value: true });
+    const clone = response.clone();
+    const server = fakeServer({ "POST /api/auth/sign-out": () => response });
+    const client = createNativeAuthClient({ baseURL, fetch: server.fetchImpl, tokenStore: store });
+
+    try {
+      const result = await Promise.race([client.signOut(), setImmediate()]);
+      assert.equal(result?.error?.diagnostic?.message, "auth_client_redirect_rejected");
+      assert.equal(store.value, null);
+      assert.equal(response.bodyUsed, true);
+    } finally {
+      await Promise.all([response.body?.cancel(), clone.body?.cancel()]);
+    }
   });
 
   void it("signs out locally without a request when no token is stored", async () => {

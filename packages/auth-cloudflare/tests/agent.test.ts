@@ -5,9 +5,9 @@ import { it } from "node:test";
 
 import { createAuthD1TestHarness, createAuthJsonRequest, readResponseCookie } from "@santi020k/auth-testing";
 
-import { createMultiUserAuth } from "../src/index.js";
+import { type AuthSecurityEvent, createMultiUserAuth } from "../src/index.js";
 
-void it("checks current app authorization when minting and using opaque agent credentials", async () => {
+void it("checks current app authorization when minting and using opaque agent credentials", async (context) => {
   const migration = await readFile(
     new URL("../../../../apps/playground/migrations/0003_agent_access.sql", import.meta.url),
     "utf8",
@@ -29,6 +29,7 @@ void it("checks current app authorization when minting and using opaque agent cr
     const callback = "https://client.example/callback";
     const scope = "calendar:read";
     const verifier = "v".repeat(43);
+    const lockouts: AuthSecurityEvent[] = [];
     let allowed = true;
     let otp = "";
     const auth = createMultiUserAuth({
@@ -43,6 +44,9 @@ void it("checks current app authorization when minting and using opaque agent cr
       baseURL: origin,
       cookiePrefix: "agent-test",
       database,
+      onSecurityEvent: (event) => {
+        if (event.type === "emergency_lockout") lockouts.push(event);
+      },
       secret: "agent-integration-test-secret-at-least-32-characters",
       sendVerificationOTP: (message) => {
         otp = message.otp;
@@ -158,6 +162,32 @@ void it("checks current app authorization when minting and using opaque agent cr
     allowed = true;
     const refreshed = await refresh();
     assert.equal(refreshed.status, 200, await refreshed.clone().text());
+
+    await context.test("emergency lockout commits session and grant revocation together", async () => {
+      const current = await refreshed.json<{ access_token: string }>();
+      const request = new Request(resource, { headers: { Authorization: `Bearer ${current.access_token}` } });
+      const headers = new Headers({ Cookie: cookie });
+      for (const table of ["oauthConsent", "session"]) {
+        await database
+          .prepare(
+            `CREATE TRIGGER rejectLockout BEFORE DELETE ON "${table}"
+             BEGIN SELECT RAISE(ABORT, 'lockout_test_failure'); END`,
+          )
+          .run();
+        await assert.rejects(auth.emergencyLockout(identity.userId), /lockout_test_failure/u);
+        assert.deepEqual(lockouts, []);
+        assert.ok(await auth.resolveSession(headers));
+        assert.ok(!((await access.authorize(request, [scope])) instanceof Response));
+        await database.prepare("DROP TRIGGER rejectLockout").run();
+      }
+
+      assert.equal(await auth.emergencyLockout(identity.userId), 1);
+      assert.deepEqual(lockouts, [{ revokedSessions: 1, type: "emergency_lockout", userId: identity.userId }]);
+      assert.equal(await auth.resolveSession(headers), null);
+      const denied = await access.authorize(request, [scope]);
+      assert.ok(denied instanceof Response);
+      assert.equal(denied.status, 401);
+    });
   } finally {
     await Promise.all(backgroundTasks);
     await harness.dispose();

@@ -217,6 +217,44 @@ void describe("Cloudflare D1 integration", () => {
     assert.ok(events.some((event) => event.type === "email_otp_delivery_suppressed"));
   });
 
+  void it("reports an issuance failure without exposing the membership lookup or its error", async () => {
+    const events: AuthSecurityEvent[] = [];
+    const tasks: Promise<void>[] = [];
+    let checked = false;
+    let sent = false;
+    const unavailable = createMultiUserAuth({
+      appName: "Admission failure integration test",
+      authorizeEmail: () => {
+        checked = true;
+        throw new Error("private membership lookup failure");
+      },
+      baseURL: origin,
+      cookiePrefix: "integration-admission-failure",
+      database,
+      onSecurityEvent: (event) => {
+        events.push(event);
+      },
+      secret: "integration-test-secret-that-is-at-least-32-characters",
+      sendVerificationOTP: () => {
+        sent = true;
+        return Promise.resolve();
+      },
+      waitUntil: (task) => {
+        tasks.push(task);
+      },
+    });
+    const response = await unavailable.handler(
+      authRequest("/email-otp/send-verification-otp", { email: ownerEmail, type: "sign-in" }),
+    );
+    assert.equal(checked, false);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { success: true });
+    await Promise.all(tasks);
+    assert.equal(checked, true);
+    assert.equal(sent, false);
+    assert.deepEqual(events, [{ type: "email_otp_issuance_failed" }]);
+  });
+
   void it("answers approved and unapproved addresses identically on every email-code route", async () => {
     const isolatedHarness = await createAuthD1TestHarness();
     let statements = 0;
@@ -520,9 +558,9 @@ void describe("Cloudflare D1 integration", () => {
         waitUntil: waitUntilForTest,
       });
 
-      const attackerRequest = () =>
-        new Request(`${origin}/api/auth/email-otp/send-verification-otp`, {
-          body: JSON.stringify({ email: "not-the-owner@example.com", type: "sign-in" }),
+      const limitedRequest = (path: string) =>
+        new Request(`${origin}/api/auth${path}`, {
+          body: JSON.stringify({ email: "not-the-owner@example.com", type: "sign-in", otp: "123456" }),
           headers: { "CF-Connecting-IP": "203.0.113.9", "Content-Type": "application/json", Origin: origin },
           method: "POST",
         });
@@ -535,13 +573,16 @@ void describe("Cloudflare D1 integration", () => {
         before,
       );
 
-      const statuses: number[] = [];
-      for (let attempt = 0; attempt < 30; attempt += 1) {
-        // Sequential on purpose: each request must observe the previous one's counter update.
-        statuses.push((await floodAuth.handler(attackerRequest())).status);
+      for (const path of ["/email-otp/send-verification-otp", "/sign-in/email-otp"]) {
+        for (let attempt = 1; attempt <= 20; attempt += 1) {
+          const response = await floodAuth.handler(limitedRequest(path));
+          assert.equal(response.status, path === "/sign-in/email-otp" ? 400 : 200, `${path} attempt ${attempt}`);
+        }
+        const limited = await floodAuth.handler(limitedRequest(path));
+        assert.equal(limited.status, 429);
+        assert.equal(limited.headers.get("Retry-After"), "60");
+        assert.deepEqual(await limited.json(), { code: "request_rate_limited", message: "request_rate_limited" });
       }
-      assert.ok(statuses.includes(429), `expected a 429 among ${JSON.stringify(statuses)}`);
-      assert.ok(statuses.includes(200), "expected the earliest requests to still succeed");
       assert.ok(events.some((event) => event.type === "request_rate_limited"));
 
       const otherIpRequest = new Request(`${origin}/api/auth/email-otp/send-verification-otp`, {

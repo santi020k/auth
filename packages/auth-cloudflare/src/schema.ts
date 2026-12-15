@@ -192,7 +192,7 @@ export async function checkOwnerAuthSchema(
   const requiredTables = resolveRequiredTables(options.tablePrefix);
   const objects = await database
     .prepare(
-      "SELECT name, tbl_name AS tableName FROM sqlite_schema WHERE type IN ('table', 'index') AND name NOT LIKE 'sqlite_%'",
+      "SELECT name, tbl_name AS tableName FROM sqlite_schema WHERE type IN ('table', 'index') AND name NOT GLOB 'sqlite_*'",
     )
     .all<SchemaObjectRow>();
   const tableNames = new Set(

@@ -59,14 +59,14 @@ revocation, emergency-lockout, and rate-limit pruning methods. Their `resolveSes
 
 - Email OTPs are six digits, expire after ten minutes, allow five verification attempts, and are stored hashed.
 - Rate limits are enabled in every environment and use D1 rather than per-isolate memory.
-- A D1-backed pre-authentication limit also bounds rejected POST requests per Cloudflare client IP and auth path
-  before email admission; Better Auth's stricter endpoint limits still apply to requests that continue into its
-  handler.
+- A D1-backed pre-authentication limit bounds POST requests per Cloudflare client IP and auth path before email
+  admission: after 20 in 60 seconds the route returns `429 request_rate_limited` with `Retry-After`, the same for every
+  address. Better Auth's stricter endpoint limits still apply to requests that continue into its handler.
 - Only the configured owner or identities approved by the consumer may create or update an identity.
 - Unauthorized email-code requests receive the same success-shaped response without sending mail.
 - Every failed email-code sign-in returns the same `400 INVALID_OTP` response, whether the address is unknown or the
-  code is wrong, expired, exhausted, or rate limited. Email-code routes the policy does not use, such as password reset
-  and email change, return 404.
+  code is wrong, expired, or exhausted, or Better Auth's sign-in limit applies. Email-code routes the policy does not
+  use, such as password reset and email change, return 404.
 - Unsafe requests require the exact configured browser `Origin` header.
 - Native clients are opt-in (`nativeClients: true`). They may only request and verify email codes and sign out, must
   omit `Origin`, must send `X-Santi-Auth-Client: native`, and receive a signed bearer token instead of a cookie.
@@ -199,7 +199,9 @@ const auth = createMultiUserAuth({
 Events cover blocked origins or credentials, pre-authentication rate limiting, suppressed and failed email-code
 delivery, code requests, session creation, scoped revocation, revoke-all, and explicit emergency lockout. Listener
 failures are isolated from the auth flow. Event payloads intentionally omit codes, cookies, session tokens, secrets,
-client IPs, and request bodies.
+client IPs, and request bodies. Monitor `email_otp_issuance_failed` for a failed membership lookup or protocol
+server error before delivery. The event contains only its type. A failed delivery callback reports
+`email_otp_delivery_failed` instead. Pass the runtime's `waitUntil` so both checks and delivery can finish.
 
 Resolved identities include `authenticatedAt` and `expiresAt` ISO timestamps. Use `isRecentAuthentication` or the Hono
 recent-authentication middleware for sensitive actions. The application still chooses the step-up method and owns the

@@ -90,11 +90,12 @@ async function failureFrom(response: Response): Promise<AuthClientFailure> {
  * Standard fetch stops at a redirect. React Native's fetch is built on XMLHttpRequest and ignores `redirect`, so it still
  * sends the redirected request; reject that response so the application never reads it.
  */
-async function rejectRedirected(response: Response, destination: URL): Promise<Response> {
+function rejectRedirected(response: Response, destination: URL): Response {
   const expected = new URL(destination);
   expected.hash = "";
   if (!response.redirected && (response.url === "" || response.url === expected.href)) return response;
-  await response.body?.cancel().catch(() => undefined);
+  // Cancellation can stay pending while the transport holds an unread clone.
+  void response.body?.cancel().catch(() => undefined);
   throw new Error("auth_client_redirect_rejected");
 }
 

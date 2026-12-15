@@ -220,8 +220,12 @@ export async function exerciseAgentConnector(page: Page, callback: string): Prom
   expect((await callAgentTool(page, beforeSignOut.access_token)).status()).toBe(401);
   expect((await refresh(beforeSignOut.refresh_token ?? "")).status()).toBe(400);
 
-  parameters.set("prompt", "consent");
+  parameters.set("prompt", "login consent");
+  parameters.set("max_age", "0");
   await openConsent("passkey");
+  const consentQuery = new URL(page.url()).searchParams;
+  expect(consentQuery.get("prompt")).toBe("consent");
+  expect(consentQuery.has("max_age")).toBe(false);
   const reconnected = await exchange();
   await page.goto("/");
   return reconnected.access_token;

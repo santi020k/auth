@@ -221,4 +221,17 @@ void describe("checkOwnerAuthSchema", () => {
       await harness.dispose();
     }
   });
+
+  void it("checks a prefixed schema whose prefix starts with sqlite", async () => {
+    // cspell:ignore sqlitedb
+    const harness = await createAuthD1TestHarness({ tablePrefix: "sqlitedb" });
+    try {
+      assert.deepEqual(await checkOwnerAuthSchema(harness.database, { tablePrefix: "sqlitedb" }), {
+        findings: [],
+        ok: true,
+      });
+    } finally {
+      await harness.dispose();
+    }
+  });
 });

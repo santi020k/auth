@@ -92,8 +92,9 @@ function resumeAgentAuthorization(): boolean {
   const query = new URLSearchParams(window.location.search);
   if (!query.has("sig") || !query.has("client_id")) return false;
   for (const name of SIGNED_QUERY_PARAMS) query.delete(name);
-  // The user just signed in, so drop a login prompt, as Better Auth does after an email-code sign-in.
-  const prompts = (query.get("prompt") ?? "").split(" ").filter((prompt) => prompt !== "" && prompt !== "login");
+  // This fresh sign-in satisfies both requirements. Replaying max_age=0 would force another sign-in.
+  query.delete("max_age");
+  const prompts = (query.get("prompt") ?? "").split(/\s+/u).filter((prompt) => prompt !== "" && prompt !== "login");
   if (prompts.length > 0) query.set("prompt", prompts.join(" "));
   else query.delete("prompt");
   window.location.assign(`/api/auth/oauth2/authorize?${query}`);

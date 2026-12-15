@@ -6,7 +6,7 @@ import {
   type Scope,
   verifyOAuthQueryParams,
 } from "@better-auth/oauth-provider";
-import type { D1Database } from "@cloudflare/workers-types";
+import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { APIError, type AuthContext, type betterAuth, type GenericEndpointContext } from "better-auth";
 import { isAPIError } from "better-auth/api";
 
@@ -159,6 +159,7 @@ interface AgentAuthRuntime {
 
 interface AgentConfiguration {
   access(auth: AgentAuthRuntime): AuthAgentAccess;
+  disconnectStatements(userId: string): D1PreparedStatement[];
   plugin: ReturnType<typeof oauthProvider<OAuthOptions<Scope[]>>>;
 }
 
@@ -196,6 +197,19 @@ export function configureAgentAccess(
   const consentTable = prefix + "oauthConsent";
   const generationTable = prefix + "agentGrantGeneration";
   const grantTables = [accessTable, refreshTable, consentTable];
+
+  function disconnectStatements(userId: string): D1PreparedStatement[] {
+    const advanceGeneration = app.database
+      .prepare(
+        `INSERT INTO "${generationTable}" ("userId", "generation")
+         SELECT "id", ? FROM "${app.userTable}" WHERE "id" = ?
+         ON CONFLICT ("userId") DO UPDATE SET "generation" = excluded."generation"`,
+      )
+      .bind(crypto.randomUUID(), userId);
+    const removeGrant = (table: string) =>
+      app.database.prepare(`DELETE FROM "${table}" WHERE "userId" = ?`).bind(userId);
+    return [advanceGeneration, ...grantTables.map(removeGrant)];
+  }
 
   async function generation(userId: string): Promise<string> {
     const row = await app.database
@@ -271,6 +285,7 @@ export function configureAgentAccess(
   };
 
   return {
+    disconnectStatements,
     plugin,
     access(auth): AuthAgentAccess {
       // The provider accepts the common context, independent of the auth instance's plugin tuple.
@@ -390,16 +405,7 @@ export function configureAgentAccess(
           return grant instanceof Response ? grant : grant.principal;
         },
         disconnect: async (userId) => {
-          const advanceGeneration = app.database
-            .prepare(
-              `INSERT INTO "${generationTable}" ("userId", "generation")
-              SELECT "id", ? FROM "${app.userTable}" WHERE "id" = ?
-              ON CONFLICT ("userId") DO UPDATE SET "generation" = excluded."generation"`,
-            )
-            .bind(crypto.randomUUID(), userId);
-          const removeGrant = (table: string) =>
-            app.database.prepare(`DELETE FROM "${table}" WHERE "userId" = ?`).bind(userId);
-          await app.database.batch([advanceGeneration, ...grantTables.map(removeGrant)]);
+          await app.database.batch(disconnectStatements(userId));
         },
       };
     },

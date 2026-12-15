@@ -208,7 +208,9 @@ if (member?.role !== "administrator") {
           <p>
             Rejected addresses receive the same success-shaped code-request response, and every failed sign-in returns
             the same invalid-code response. No code is delivered or persisted for a rejected address, so neither
-            endpoint reveals whether a person belongs to the application.
+            response identifies a member. Each endpoint counts POST requests separately. After 20 requests from one IP
+            within 60 seconds, that endpoint returns <code>429 request_rate_limited</code> before reading the address.
+            Both forms should ask the user to wait before trying again.
           </p>
         </Card>
       </section>

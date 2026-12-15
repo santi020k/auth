@@ -9,9 +9,12 @@ and each package's `CHANGELOG.md` records its full history.
 1. Move every `@santi020k/auth-*` package the application uses to the same exact version in one change. The packages
    are released as a fixed group and are not tested in mixed versions.
 2. Read each section between the installed version and the target, and apply the steps in order.
-3. Apply schema changes through the application's own migration workflow. The packages never alter a database at
-   runtime. Generate base-schema SQL with `@santi020k/auth-migrations`, review it, commit it, and apply it like any
-   other app-owned migration. Then run `checkAuthSchema` or `auth-migrations check` against the migrated database.
+3. Apply only the schema changes that those sections list, through the application's own migration workflow. The
+   packages never alter a database at runtime. Do not re-apply the base-schema SQL from `@santi020k/auth-migrations`:
+   it creates every table, so it is for a new database and fails on an existing one. For a base-schema change, generate
+   only the additive steps with `planAuthSchemaUpgrade`, review them, commit them, and apply them like any other
+   app-owned migration. Run `checkAuthSchema` against the migrated database. For an offline compatibility check,
+   pass the table names and the version from the application's migration journal to `auth-migrations check`.
 4. Re-run the application's own checks on its final origin: email-code privacy and delivery, sign-in, sign-out,
    rate limiting, cross-origin rejection, passkey registration and sign-in, and the recovery process. Package checks
    do not prove these for a consumer.
@@ -34,13 +37,21 @@ Behavior changes:
 - **Email codes:** code digests are now keyed, so a code issued before the deployment no longer verifies. Deploy
   outside peak sign-in times. Users who see an invalid code request a new one.
 - **Sign-in failures:** every failed email-code sign-in now returns `400` with code `INVALID_OTP`, whether the address
-  is not approved or the code is wrong, expired, exhausted, or rate limited. Code that checked for
-  `invalid_owner_credentials` or `invalid_credentials` after a code sign-in must check the client's `invalid_otp` code
-  instead. `enforceOwnerAuthRequest` returns the same response for a rejected sign-in.
+  is not approved or the code is wrong, expired, or exhausted, or Better Auth's own sign-in limit applies. Code that
+  checked for `invalid_owner_credentials` or `invalid_credentials` after a code sign-in must check the client's
+  `invalid_otp` code instead. `enforceOwnerAuthRequest` returns the same response for a rejected sign-in.
+- **Per-IP limit:** unchanged from 0.7, and the one exception to the rule above. After 20 POST requests from one
+  client IP to an auth route within 60 seconds, the route returns `429` with code `request_rate_limited` and a
+  `Retry-After` header. The check runs before the address is read, so it answers every address the same way. Handle it
+  on both the code-request and sign-in forms.
 - **Unused email-code routes:** password reset, email verification, and email change routes under `/email-otp` and
   `/forget-password/email-otp` now return 404. The policy never supported them.
-- **Code requests:** the send route answers before Better Auth stores the code. Keep passing the runtime's `waitUntil`
-  so the Worker finishes that work after responding.
+- **Code requests:** keep passing the runtime's `waitUntil`. The Worker checks membership, stores the code and
+  delivers it after responding. Acknowledgment does not guarantee delivery or order overlapping requests. Give
+  users time to receive the email before offering a resend. Exhaustive security event handlers must handle the
+  new `email_otp_issuance_failed` event for background failures before delivery.
+- **Emergency lockout:** with agent access enabled, revoking sessions and disconnecting grants now share one D1
+  transaction. If it fails, neither operation commits. Report the failure and retry the lockout.
 - **Browser client:** `createAuthClient()` without a base URL now uses the current page origin. Pass an explicit URL
   when the auth API is on another origin or when the client is constructed outside a browser.
 - **Native client:** authenticated requests reject redirects and only accept paths on the configured API origin. On

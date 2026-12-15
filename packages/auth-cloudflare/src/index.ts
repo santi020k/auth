@@ -1,5 +1,5 @@
 import { passkey } from "@better-auth/passkey";
-import type { D1Database } from "@cloudflare/workers-types";
+import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { APIError, betterAuth, type BetterAuthOptions } from "better-auth";
 import { makeSignature } from "better-auth/crypto";
 import { bearer, captcha, emailOTP } from "better-auth/plugins";
@@ -101,6 +101,7 @@ export type AuthSecurityEvent =
   | { email: string; path: string; type: "credentials_rejected" }
   | { email: string; type: "email_otp_delivery_failed" }
   | { email: string; type: "email_otp_delivery_suppressed" }
+  | { type: "email_otp_issuance_failed" }
   | { email: string; type: "email_otp_requested" }
   | { revokedSessions: number; type: "emergency_lockout"; userId: string }
   | { origin: string | null; path: string; type: "request_origin_rejected" }
@@ -207,7 +208,7 @@ interface StoredAuthSessionSummary {
 
 interface AuthInstance<TPolicy extends AuthPolicy> {
   agentAccess?: AuthAgentAccess;
-  /** Revokes every session for `userId` immediately and reports an `emergency_lockout` event. Returns the count revoked. */
+  /** Revokes sessions and enabled agent grants together, reports `emergency_lockout`, and returns the session count. */
   emergencyLockout(userId: string): Promise<number>;
   handler(request: Request): Promise<Response>;
   /** Lists `userId`'s active sessions, newest first. */
@@ -262,7 +263,8 @@ function genericEmailResponse(): Response {
 
 /**
  * Better Auth's own answer to a wrong email code. Every failed email-code sign-in returns it, so an
- * unapproved address, a wrong, expired, or exhausted code, and a rate-limited attempt look the same.
+ * unapproved address, a wrong, expired, or exhausted code, and Better Auth's own sign-in limit look the same.
+ * The per-IP pre-authentication limit runs before the address is read and keeps its 429.
  */
 function invalidSignInCodeResponse(): Response {
   return Response.json(
@@ -658,6 +660,8 @@ async function enforceRequestBoundary(
 
 interface AuthRequestEnforcement {
   allowMissingOrigin?: boolean | undefined;
+  /** The full handler buffers every code request after the IP check and admits addresses in the background. */
+  codeRequest?: (request: Request) => Promise<Response>;
   database?: D1Database | undefined;
   /** Runs security events for unapproved addresses after the response, so they cost no response time. */
   defer?: ((task: Promise<void>) => void) | undefined;
@@ -743,6 +747,22 @@ function isAuthPath(policy: AuthPolicy, pathname: string): boolean {
   return pathname === policy.basePath || pathname.startsWith(`${policy.basePath}/`);
 }
 
+async function enforceEmailAdmission(
+  policy: AuthPolicy,
+  authorizeEmail: (email: string) => boolean | Promise<boolean>,
+  invalidCredentialsCode: string,
+  request: Request,
+  path: string,
+  enforcement: AuthRequestEnforcement,
+): Promise<Response | null> {
+  if (enforcement.codeRequest && path === policy.basePath + EMAIL_OTP_SEND_PATH) {
+    return enforcement.codeRequest(request);
+  }
+  const email = await requestEmail(request);
+  if (email === null || (email !== "" && (await authorizeEmail(email)))) return null;
+  return rejectUnauthorizedEmail(policy, path, email, invalidCredentialsCode, enforcement);
+}
+
 async function enforceAuthRequest(
   policy: AuthPolicy,
   authorizeEmail: (email: string) => boolean | Promise<boolean>,
@@ -769,9 +789,7 @@ async function enforceAuthRequest(
     if (rateLimitRejection) return rateLimitRejection;
   }
 
-  const email = await requestEmail(request);
-  if (email === null || (email !== "" && (await authorizeEmail(email)))) return null;
-  return rejectUnauthorizedEmail(policy, url.pathname, email, invalidCredentialsCode, enforcement);
+  return enforceEmailAdmission(policy, authorizeEmail, invalidCredentialsCode, request, url.pathname, enforcement);
 }
 
 export function enforceOwnerAuthRequest(policy: OwnerAuthPolicy, request: Request): Promise<Response | null> {
@@ -884,8 +902,15 @@ async function revokeAllAuthSessionsForUser(
   database: D1Database,
   sessionTable: string,
   userId: string,
+  disconnectStatements?: D1PreparedStatement[],
 ): Promise<number> {
-  const result = await database.prepare(`DELETE FROM "${sessionTable}" WHERE "userId" = ?`).bind(userId).run();
+  const removeSessions = database.prepare(`DELETE FROM "${sessionTable}" WHERE "userId" = ?`).bind(userId);
+  // One D1 batch prevents a new login between revocations. Remove grants first so the session
+  // trigger has no grants left to delete and only sessions count toward the lockout event.
+  const result = disconnectStatements
+    ? (await database.batch([...disconnectStatements, removeSessions])).at(-1)
+    : await removeSessions.run();
+  if (!result) throw new Error("auth_session_revocation_failed");
   return result.meta.changes;
 }
 
@@ -1090,11 +1115,39 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
 
   const knownPaths = registeredAuthPaths(policy.basePath, Object.values(auth.api), options.socialProviders);
   const agentAccess = agent?.access(auth);
+  async function codeRequest(incoming: Request): Promise<Response> {
+    // Finish reading the body while the Worker still owns it. Both admission paths do the same
+    // work before the response, even when the consumer checks membership in a remote database.
+    const request = await bufferedRequest(incoming);
+    options.waitUntil(
+      deferLifecycleTask(async () => {
+        try {
+          const email = await requestEmail(request);
+          if (!email) return;
+          if (!(await authorizeEmail(email))) {
+            await emitSecurityEvent(options.onSecurityEvent, { email, type: "email_otp_delivery_suppressed" });
+            return;
+          }
+          const response = await auth.handler(await sessionRequest(policy, request, nativeTransport));
+          void response.body?.cancel().catch(() => undefined);
+          if (response.status < 500) return;
+        } catch {
+          // Never forward a provider error, request body, or code to the listener.
+        }
+        await emitSecurityEvent(options.onSecurityEvent, { type: "email_otp_issuance_failed" });
+      }),
+    );
+    return genericEmailResponse();
+  }
   return {
     ...(agentAccess ? { agentAccess } : {}),
     emergencyLockout: async (userId: string): Promise<number> => {
-      const revokedSessions = await revokeAllAuthSessionsForUser(options.database, policy.tableNames.session, userId);
-      await agentAccess?.disconnect(userId);
+      const revokedSessions = await revokeAllAuthSessionsForUser(
+        options.database,
+        policy.tableNames.session,
+        userId,
+        agent?.disconnectStatements(userId),
+      );
       await emitSecurityEvent(options.onSecurityEvent, { revokedSessions, type: "emergency_lockout", userId });
       return revokedSessions;
     },
@@ -1107,6 +1160,7 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
       const incomingRequest = prepared.request;
       const rejection = await enforceAuthRequest(policy, authorizeEmail, invalidCredentialsCode, incomingRequest, {
         allowMissingOrigin: prepared.allowMissingOrigin,
+        codeRequest,
         database: options.database,
         defer: (task) => {
           options.waitUntil(task);
@@ -1118,21 +1172,6 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
       const request = prepared.allowMissingOrigin
         ? incomingRequest
         : await sessionRequest(policy, incomingRequest, nativeTransport);
-      if (isEmailOtpRequest(policy, request, EMAIL_OTP_SEND_PATH)) {
-        // The answer never depends on the protocol result, so an approved address does its work after
-        // responding, exactly when an unapproved one is suppressed: response time does not reveal which.
-        const deferred = await bufferedRequest(request);
-        options.waitUntil(
-          deferLifecycleTask(async () => {
-            try {
-              await (await auth.handler(deferred)).body?.cancel();
-            } catch {
-              // The generic response is already sent; delivery reports its own failures.
-            }
-          }),
-        );
-        return withCors(policy, request, genericEmailResponse());
-      }
       const currentSession = await auth.api.getSession({
         headers: request.headers,
         query: { disableCookieCache: true, disableRefresh: true },
