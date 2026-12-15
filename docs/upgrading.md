@@ -14,7 +14,9 @@ and each package's `CHANGELOG.md` records its full history.
    it creates every table, so it is for a new database and fails on an existing one. For a base-schema change, generate
    only the additive steps with `planAuthSchemaUpgrade`, review them, commit them, and apply them like any other
    app-owned migration. Run `checkAuthSchema` against the migrated database. For an offline compatibility check,
-   pass the table names and the version from the application's migration journal to `auth-migrations check`.
+   pass the table names to `auth-migrations check`. Set `--version` to the applied Auth base schema version recorded
+   in the application's migration journal. For example, if application migration 5 installed Auth schema version 1,
+   use `--version 1`. Later application migrations leave this value unchanged until they upgrade the Auth base schema.
 4. Re-run the application's own checks on its final origin: email-code privacy and delivery, sign-in, sign-out,
    rate limiting, cross-origin rejection, passkey registration and sign-in, and the recovery process. Package checks
    do not prove these for a consumer.
