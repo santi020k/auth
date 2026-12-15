@@ -201,7 +201,9 @@ delivery, code requests, session creation, scoped revocation, revoke-all, and ex
 failures are isolated from the auth flow. Event payloads intentionally omit codes, cookies, session tokens, secrets,
 client IPs, and request bodies. Monitor `email_otp_issuance_failed` for a failed membership lookup or protocol
 server error before delivery. The event contains only its type. A failed delivery callback reports
-`email_otp_delivery_failed` instead. Pass the runtime's `waitUntil` so both checks and delivery can finish.
+`email_otp_delivery_failed` instead. The type-only `email_otp_verification_error` event means the provider returned
+a server error while checking a sign-in code. Ordinary invalid codes do not emit this event. Both cases return
+the same public invalid-code response. Pass the runtime's `waitUntil` so checks, delivery and reporting can finish.
 
 Resolved identities include `authenticatedAt` and `expiresAt` ISO timestamps. Use `isRecentAuthentication` or the Hono
 recent-authentication middleware for sensitive actions. The application still chooses the step-up method and owns the

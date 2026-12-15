@@ -255,6 +255,47 @@ void describe("Cloudflare D1 integration", () => {
     assert.deepEqual(events, [{ type: "email_otp_issuance_failed" }]);
   });
 
+  void it("reports a verification server error without changing the public invalid-code response", async () => {
+    const fixture = await createAuthD1TestHarness({ tablePrefix: "offline" });
+    const events: AuthSecurityEvent[] = [];
+    const tasks: Promise<void>[] = [];
+    try {
+      const instance = createOwnerAuth({
+        appName: "Verification error integration test",
+        baseURL: origin,
+        cookiePrefix: "integration-verification-failure",
+        database: fixture.database,
+        ownerEmail,
+        secret: "integration-test-secret-that-is-at-least-32-characters",
+        sendVerificationOTP: () => Promise.resolve(),
+        tablePrefix: "offline",
+        onSecurityEvent: (event) => {
+          events.push(event);
+        },
+        waitUntil: (task) => {
+          tasks.push(task);
+        },
+      });
+      const verify = async () => {
+        const response = await instance.handler(
+          authRequest("/sign-in/email-otp", { email: ownerEmail, otp: "000000" }),
+        );
+        assert.equal(response.headers.get("Set-Cookie"), null);
+        await Promise.all(tasks.splice(0));
+        return { body: await response.json(), status: response.status };
+      };
+      const invalid = await verify();
+      assert.deepEqual(invalid, { body: { code: "INVALID_OTP", message: "Invalid OTP" }, status: 400 });
+      assert.deepEqual(events, []);
+      await fixture.database.prepare('ALTER TABLE "offline_verification" RENAME TO "offline_unavailable"').run();
+      assert.deepEqual(await verify(), invalid);
+      assert.deepEqual(events, [{ type: "email_otp_verification_error" }]);
+    } finally {
+      await Promise.all(tasks);
+      await fixture.dispose();
+    }
+  });
+
   void it("answers approved and unapproved addresses identically on every email-code route", async () => {
     const isolatedHarness = await createAuthD1TestHarness();
     let statements = 0;

@@ -28,6 +28,11 @@ and each package's `CHANGELOG.md` records its full history.
 The base schema stays at version 1. Existing sign-in and machine credential integrations need no schema migration
 for the new tooling. Keep the same table prefix and package version across the application.
 
+Exhaustive security event handlers must accept `email_otp_verification_error`. It reports a provider HTTP 5xx
+during code verification without including an address, code or error text. Keep the public invalid-code message
+unchanged and use the event to alert the operator. Exhaustive schema finding handlers should also account for
+`missing_foreign_key` and `missing_trigger` when checking optional agent tables.
+
 For the optional MCP preview, follow the [agent migration guide](agent-access.md#prepare-the-app-owned-schema).
 If the v0.8 tables and revocation trigger are already installed, start with the read-only `checkAuthSchema` check.
 Review any differences before adding missing objects. Passing `agentAccess: {}` checks the connector. Set

@@ -103,6 +103,7 @@ export type AuthSecurityEvent =
   | { email: string; type: "email_otp_delivery_suppressed" }
   | { type: "email_otp_issuance_failed" }
   | { email: string; type: "email_otp_requested" }
+  | { type: "email_otp_verification_error" }
   | { revokedSessions: number; type: "emergency_lockout"; userId: string }
   | { origin: string | null; path: string; type: "request_origin_rejected" }
   | { path: string; type: "request_rate_limited" }
@@ -1115,6 +1116,16 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
 
   const knownPaths = registeredAuthPaths(policy.basePath, Object.values(auth.api), options.socialProviders);
   const agentAccess = agent?.access(auth);
+
+  function failedVerification(response: Response): Response {
+    if (response.status >= 500) {
+      const event: AuthSecurityEvent = { type: "email_otp_verification_error" };
+      options.waitUntil(deferLifecycleTask(() => emitSecurityEvent(options.onSecurityEvent, event)));
+    }
+    void response.body?.cancel().catch(() => undefined);
+    return invalidSignInCodeResponse();
+  }
+
   async function codeRequest(incoming: Request): Promise<Response> {
     // Finish reading the body while the Worker still owns it. Both admission paths do the same
     // work before the response, even when the consumer checks membership in a remote database.
@@ -1180,10 +1191,10 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
         return withCors(policy, request, errorResponse(401, invalidCredentialsCode));
       }
       const response = await auth.handler(request);
-      const shaped =
-        !response.ok && isEmailOtpRequest(policy, request, EMAIL_OTP_SIGN_IN_PATH)
-          ? invalidSignInCodeResponse()
-          : await shapeSessionTransport(policy, request, response, nativeTransport);
+      if (!response.ok && isEmailOtpRequest(policy, request, EMAIL_OTP_SIGN_IN_PATH)) {
+        return withCors(policy, request, failedVerification(response));
+      }
+      const shaped = await shapeSessionTransport(policy, request, response, nativeTransport);
       return withCors(policy, request, shaped);
     },
     listSessions: (userId: string): Promise<AuthSessionSummary[]> =>
