@@ -15,7 +15,7 @@ v0.9 is the last planned minor release before v1. Keep fixes available on the 0.
 evidence. The core release covers owner and team sign-in, browser passkeys and scoped machine credentials.
 Native login stays opt-in. MCP access and action approvals remain a preview until they have separate rollout evidence.
 
-### v0.9 candidate
+### v0.9 scope
 
 - Keep base schema version 1. Generate [agent migrations](agent-access.md#prepare-the-app-owned-schema) only on
   request. The application reviews and applies each component.
@@ -65,7 +65,7 @@ identity data and recovery material out of this repository. Local D1 and browser
 
 | Evidence from the local checkouts                                                                                                                                            | Product implication                                                                                                                              |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| The Auth repo has a documentation site, eight packages in a fixed release group, a local playground, and a v0.8.0 release branch.                                            | Consolidate the existing packages around one recommended install path, a compatibility policy, and a consumer verification checklist.            |
+| The Auth repo has a documentation site, eight packages in a fixed release group, a local playground, and a v0.9.0 release branch.                                            | Consolidate the existing packages around one recommended install path, a compatibility policy, and a consumer verification checklist.            |
 | Observatory pins Auth v0.5.0. Its API uses the owner policy, and its web app uses the browser client.                                                                        | Make Observatory the first stable reference. Its separate API and browser origins exercise the existing CORS, cookie, and passkey configuration. |
 | Fenix Cuentas pins Auth v0.6.0 and uses the multi-user policy for login. It has its own calendar connector implementation.                                                   | Use Cuentas to validate the team policy and pilot the shared MCP integration where a real agent workflow already exists.                         |
 | PostLens Planner still references v0.1.0 vendored packages for its browser login and machine credentials.                                                                    | Use its upgrade to test whether the onboarding and migration guide works without repository-specific help.                                       |

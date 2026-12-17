@@ -1,5 +1,18 @@
 # @santi020k/auth-testing
 
+## 0.9.0
+
+### Minor Changes
+
+- 43cd1cc: Generate prefix-aware D1 migrations for the optional agent access preview, verify the installed schema with
+  `checkAuthSchema`, and exercise session revocation in isolated D1 test fixtures. Existing applications keep
+  their current base schema. Applications review and apply each optional component through their own migration workflow.
+
+### Patch Changes
+
+- Updated dependencies [43cd1cc]
+  - @santi020k/auth-migrations@0.9.0
+
 ## 0.8.0
 
 ### Patch Changes

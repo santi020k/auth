@@ -23,7 +23,7 @@ and each package's `CHANGELOG.md` records its full history.
 5. Keep the previous exact pin and build available until those checks pass. Leave the additive tables and the
    migration history in place when you roll back.
 
-## 0.8 to 0.9 (in development)
+## 0.8 to 0.9
 
 The base schema stays at version 1. Existing sign-in and machine credential integrations need no schema migration
 for the new tooling. Keep the same table prefix and package version across the application.

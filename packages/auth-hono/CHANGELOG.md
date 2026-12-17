@@ -1,5 +1,11 @@
 # @santi020k/auth-hono
 
+## 0.9.0
+
+### Patch Changes
+
+- @santi020k/auth-machine@0.9.0
+
 ## 0.8.0
 
 ### Patch Changes

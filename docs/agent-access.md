@@ -24,7 +24,7 @@ const auth = createMultiUserAuth({
 
 ### Prepare the app-owned schema
 
-The v0.9 candidate adds `generate-agent`. On v0.8 use the reviewed [OAuth tables](../apps/playground/migrations/0003_agent_access.sql)
+v0.9 adds `generate-agent`. On v0.8 use the reviewed [OAuth tables](../apps/playground/migrations/0003_agent_access.sql)
 and [session revocation](../apps/playground/migrations/0006_agent_session_revocation.sql) as references. Match the
 app's prefix on tables, foreign keys, indexes and triggers. The playground mailbox and mock invitation tables belong
 only to the local demo.

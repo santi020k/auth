@@ -1,6 +1,6 @@
 {
   "name": "@santi020k/auth-recovery",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Consumer-owned, one-time recovery-code primitives for Santiago-owned authentication.",
   "license": "MIT",
   "author": {

@@ -1,5 +1,23 @@
 # @santi020k/auth-cloudflare
 
+## 0.9.0
+
+### Minor Changes
+
+- 43cd1cc: Generate prefix-aware D1 migrations for the optional agent access preview, verify the installed schema with
+  `checkAuthSchema`, and exercise session revocation in isolated D1 test fixtures. Existing applications keep
+  their current base schema. Applications review and apply each optional component through their own migration workflow.
+- 43cd1cc: Add opt-in sign-in methods that need no migration: single-use email links (`magicLink`), OpenID Connect providers
+  (`oidcProviders`), and provider ID tokens for browser and native clients. The browser client can list and unlink provider
+  accounts, and the Resend package delivers localized sign-in links. New security events report link requests, delivery,
+  and provider account changes.
+- 43cd1cc: Report provider server errors during sign-in code verification through the type-only
+  `email_otp_verification_error` event. Clients continue to receive the same invalid-code response.
+- 43cd1cc: Security: require a verified email for social sign-in. Versions 0.4.0 through 0.8.0 created a session for an approved
+  address that the provider had not verified when no account used that address yet. Applications with `socialProviders` should follow the upgrade
+  guide to review existing accounts. Sign in with Apple now works, because its form-post callback is accepted for configured
+  providers.
+
 ## 0.8.0
 
 ### Minor Changes
