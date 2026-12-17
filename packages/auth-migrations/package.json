@@ -1,6 +1,6 @@
 {
   "name": "@santi020k/auth-migrations",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Reviewed, app-owned D1 migrations and schema checks for the Better Auth tables these packages use.",
   "license": "MIT",
   "author": {

@@ -248,3 +248,21 @@ existing `rateLimit`, `passkey`, `account` and `session` tables.
 For a consumer rollback, return to the previous exact 0.9.0 pin and restore the code that used the removed names. Users
 who were locked out after the upgrade lost their passkeys and provider links by design, and they sign in again with an
 email code. Passkeys or provider links created under 1.0 keep working on 0.9. Keep the migration history unchanged.
+
+## Connected agents and agent security events (v1.1.0)
+
+- **Connected agents (preview):** `agentAccess.listConnections(userId)` lists the agents a user approved, and
+  `agentAccess.disconnectClient(userId, clientId)` removes one of them while the others stay connected. Show the client
+  ID next to the self-reported name. Test doubles that implement `AuthAgentAccess` must add both methods.
+- **Agent security events:** `onSecurityEvent` reports agent connections, consent denials, rejected tokens and
+  requests, action approvals and disconnects. Exhaustive handlers must accept the new `agent_*` event types. Apps
+  without `agentAccess` never receive them. See [record agent activity](agent-access.md#record-agent-activity).
+- **`offline_access`:** the protected resource metadata and `WWW-Authenticate` challenges no longer list it, as the
+  MCP authorization specification recommends. Clients that copied scopes from there must read them from the
+  authorization server metadata. Check renewal with each supported MCP client before rollout.
+
+The base schema stays at version 1. No migration, secret rotation or cookie change is required. Agent access stays an
+`@experimental` preview.
+
+For a consumer rollback, return to the exact `1.0.0` pin and remove calls to the two new methods. Agents disconnected
+under 1.1 stay disconnected. Keep the migration history unchanged.
