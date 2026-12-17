@@ -23,6 +23,29 @@ and each package's `CHANGELOG.md` records its full history.
 5. Keep the previous exact pin and build available until those checks pass. Leave the additive tables and the
    migration history in place when you roll back.
 
+## 0.8.0 to 0.8.1
+
+Security fix for applications that configure `socialProviders`. Other applications only need to move the exact pin.
+
+- **What was affected:** versions 0.4.0 through 0.8.0. The policy checked that a provider's email address was approved,
+  but not that the provider had verified it. If no account used that address yet, someone who entered an approved
+  address at the provider without proving control of it could get a new user and session.
+- **What changed:** social sign-in and account linking now require the provider to report the address as verified.
+  Otherwise no user, account, or session is created, `onSecurityEvent` receives `credentials_rejected`, and the result
+  carries the error code `provider_email_not_verified`. Email-code sign-in is unchanged.
+- **Providers that never report a verified email:** some providers omit this information, and the Better Auth adapter
+  then always treats the address as unverified. Sign-in through them now fails, including for accounts that are already
+  linked. Check each configured provider before deploying, and keep email codes or passkeys available to those users.
+- **Review existing accounts:** upgrading does not remove users, linked accounts, or sessions created earlier. Look for
+  `user` rows with `emailVerified = 0` that have a social provider row in `account`, and confirm each one with its owner.
+  For any you cannot confirm, call `emergencyLockout(userId)`, then remove the linked account and any passkeys. Also
+  review passkeys on users who are now verified: a later email-code sign-in removes earlier provider links and sessions,
+  but not passkeys.
+
+No D1 migration, secret rotation, or cookie change is required.
+
+Rollback: returning to 0.8.0 restores the vulnerability. Disable `socialProviders` first if you must roll back.
+
 ## 0.7 to 0.8
 
 Requirements:

@@ -1101,13 +1101,15 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
       validateUserInfo: async ({ source, user }) => {
         if (typeof user.email !== "string") return { error: invalidCredentialsCode };
         const email = normalizeAuthEmail(user.email);
-        if (await authorizeEmail(email)) return;
+        // An address the provider has not verified does not prove that the person signing in controls it.
+        const unverifiedProviderEmail = source.method === "oauth" && user.emailVerified !== true;
+        if (!unverifiedProviderEmail && (await authorizeEmail(email))) return;
         await emitSecurityEvent(options.onSecurityEvent, {
           email,
           path: source.method,
           type: "credentials_rejected",
         });
-        return { error: invalidCredentialsCode };
+        return { error: unverifiedProviderEmail ? "provider_email_not_verified" : invalidCredentialsCode };
       },
     },
     verification: { modelName: policy.tableNames.verification },

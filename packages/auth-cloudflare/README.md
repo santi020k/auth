@@ -152,6 +152,7 @@ does not own roles, invitations, organizations, or cross-application identity st
 
 Consumers may pass Better Auth `socialProviders` for approved OAuth providers. The package checks the fresh provider
 email before provisioning, linking, or OAuth sign-in, so OAuth cannot bypass `ownerEmail` or `authorizeEmail`.
+The provider must also report that email as verified; otherwise the attempt fails with `provider_email_not_verified`.
 Account-linking UX, scopes, callback routes, and provider credentials remain consumer-owned.
 
 Public code-request surfaces can enable Turnstile through the same server policy:
