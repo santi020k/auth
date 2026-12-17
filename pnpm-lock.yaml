@@ -329,6 +329,7 @@ overrides:
   launch-editor@>=2 <2.14.2: 2.14.2
   glob@>=10 <14.0.6: 14.0.6
   minimatch@>=9 <11.0.12: 11.0.12
+  semver@>=7 <7.8.6: 7.8.6
   eslint-plugin-import-x@^4.17.1: 4.19.1
 
 importers:
@@ -8582,12 +8583,6 @@ packages:
   semver@6.3.2:
     resolution:
       { integrity: sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ== }
-    hasBin: true
-
-  semver@7.8.5:
-    resolution:
-      { integrity: sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA== }
-    engines: { node: ">=10" }
     hasBin: true
 
   semver@7.8.6:
@@ -17160,8 +17155,6 @@ snapshots:
 
   semver@6.3.2: {}
 
-  semver@7.8.5: {}
-
   semver@7.8.6: {}
 
   send@1.2.1(supports-color@10.2.2):
@@ -17219,7 +17212,7 @@ snapshots:
     dependencies:
       "@img/colour": 1.1.0
       detect-libc: 2.1.2
-      semver: 7.8.5
+      semver: 7.8.6
     optionalDependencies:
       "@img/sharp-darwin-arm64": 0.35.5
       "@img/sharp-darwin-x64": 0.35.5
@@ -17253,7 +17246,7 @@ snapshots:
     dependencies:
       "@img/colour": 1.1.0
       detect-libc: 2.1.2
-      semver: 7.8.5
+      semver: 7.8.6
     optionalDependencies:
       "@img/sharp-darwin-arm64": 0.35.5
       "@img/sharp-darwin-x64": 0.35.5
