@@ -120,8 +120,12 @@ test("full verification and deployment reuse already-qualified website output", 
   assert.ok(manifest.scripts.verify.includes("pnpm run test:e2e:built"));
   assert.ok(manifest.scripts.verify.includes("pnpm run check:security"));
   const workflow = await readFile(new URL("../.github/workflows/deploy-website.yml", import.meta.url), "utf8");
-  assert.ok(workflow.indexOf("pnpm verify") < workflow.indexOf("exec wrangler deploy"));
+  const verify = workflow.indexOf("pnpm verify");
+  const publicationWait = workflow.indexOf("https://registry.npmjs.org/");
+  const deploy = workflow.indexOf("exec wrangler deploy");
+  assert.ok(verify >= 0 && publicationWait >= 0 && deploy >= 0);
+  assert.ok(verify < deploy);
+  assert.ok(publicationWait < deploy);
   assert.ok(!workflow.includes("auth-website run deploy"));
   assert.match(workflow, /push:\n {4}branches: \[main\]/u);
-  assert.ok(workflow.indexOf("registry.npmjs.org") < workflow.indexOf("exec wrangler deploy"));
 });
