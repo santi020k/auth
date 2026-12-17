@@ -1,5 +1,48 @@
 # @santi020k/auth-cloudflare
 
+## 1.0.0
+
+### Major Changes
+
+- 8c84931: Release the stable 1.0 API and remove the 0.x compatibility surfaces. The upgrade guide maps each removal to its
+  replacement.
+
+  - `baseURL` is required. The `applicationOrigin` and `authServerURL` aliases and the `applicationOrigin` and
+    `authServerOrigin` fields of `AuthPolicy` are removed; use `browserOrigin`, `baseURL`, `policy.origin` and
+    `policy.baseURL`.
+  - Origins accept HTTP only on `localhost`, `127.0.0.1` and `[::1]`, and refuse a user name or password.
+  - The `@santi020k/auth-cloudflare/client` and `@santi020k/auth-cloudflare/hono` entry points are removed; use
+    `@santi020k/auth-client` and `@santi020k/auth-hono`. The package no longer depends on Hono.
+  - `@cloudflare/workers-types` is a peer dependency instead of a dependency.
+  - Thrown error codes are renamed from `owner_auth_*` to `auth_*`, for example `auth_origin_invalid`.
+  - `AuthSessionIdentity` always includes `sessionId`, `authenticatedAt` and `expiresAt`. `ResolvedAuthSessionIdentity`,
+    the `OwnerAuthEmail`, `OwnerAuthEmailOtpRateLimit`, `OwnerAuthVersionedSecret`, `OwnerAuthSessionIdentity`,
+    `OwnerAuthSchemaFinding` and `OwnerAuthSchemaCheck` aliases, `normalizeOwnerEmail`, `enforceOwnerAuthRequest` and
+    the `resolveAuthTableNames` re-export are removed.
+  - Agent access, action approvals and the agent options of `checkAuthSchema` are marked `@experimental`: they can
+    change in a minor release.
+
+### Minor Changes
+
+- 8c84931: Report email code and email link requests that hit the rate limit through the new `email_otp_request_throttled` and
+  `magic_link_request_throttled` security events. The client still gets the same success response, so before this change a
+  throttled resend sent no email and reported nothing. Exhaustive security event handlers must accept both values. The
+  package guide now explains which code stays valid after a resend, an overlapping request, or a delivery out of order.
+- 8c84931: Harden sign-in, passkeys and lockout after the v1 security review.
+
+  - Limit email codes and links per address (`emailAddressRateLimit`, five per hour) and email-code sign-ins per address
+    (`emailOtpAttemptLimit`, ten per hour), so guessing spread across many IP addresses is bounded. A blocked sign-in
+    returns the usual `INVALID_OTP` and reports the new `email_otp_verification_throttled` event.
+  - Require a sign-in within 15 minutes to add a passkey or unlink a provider (`sessionFreshAge`). The client reports the
+    server's `SESSION_NOT_FRESH` as `recent_authentication_required`.
+  - Report `passkey_registered` and `passkey_removed` events.
+  - `emergencyLockout` also deletes passkeys and linked provider accounts in the same batch, and its event reports
+    `removedPasskeys` and `removedProviderAccounts`.
+  - Count IPv6 clients per /64 in the pre-authentication limit, and refuse authentication bodies over 64 KiB with `413`.
+  - `createRequireHonoAuth` and `createRequireRecentHonoAuth` accept an opt-in `allowedOrigins` list and refuse
+    state-changing requests from other origins with `403 request_origin_not_allowed`.
+  - Agent consent (preview) reports `selfRegistered` for clients that registered without a signed-in user.
+
 ## 0.9.0
 
 ### Minor Changes

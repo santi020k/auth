@@ -1,5 +1,12 @@
 # @santi020k/auth-recovery
 
+## 1.0.0
+
+### Major Changes
+
+- 8c84931: Release the stable 1.0 API. The `crypto` option is typed as `RecoveryCodeCrypto`, an object with `getRandomValues` and
+  `subtle`, the same shape as in `@santi020k/auth-machine`. A fixed-output test now pins the stored digest format.
+
 ## 0.9.0
 
 No changes in this release.
