@@ -32,7 +32,11 @@ export { type AuthTableNames, resolveAuthTableNames } from "./tables.js";
 
 const DEFAULT_SESSION_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
 const DEFAULT_SESSION_UPDATE_AGE_SECONDS = 24 * 60 * 60;
+/** How recent a sign-in must be to add a passkey or unlink a provider. */
+const DEFAULT_SESSION_FRESH_AGE_SECONDS = 15 * 60;
 const DEFAULT_RATE_LIMIT_RETENTION_SECONDS = 24 * 60 * 60;
+/** Authentication requests are small JSON or form bodies; anything larger is refused before it is read in full. */
+const MAX_AUTH_BODY_BYTES = 64 * 1024;
 const MAX_EMAIL_LENGTH = 254;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -70,6 +74,8 @@ const PRE_AUTH_RATE_LIMIT_MAX = 20;
 const NO_TRUSTED_IP_KEY = "no-trusted-ip";
 const EMAIL_OTP_SEND_PATH = "/email-otp/send-verification-otp";
 const EMAIL_OTP_SIGN_IN_PATH = "/sign-in/email-otp";
+const PASSKEY_REGISTRATION_PATH = "/passkey/verify-registration";
+const PASSKEY_REMOVAL_PATH = "/passkey/delete-passkey";
 /**
  * Email-OTP routes this policy never uses: passwords are disabled and email changes are not offered. Each
  * one would otherwise answer an approved address from Better Auth and an unapproved one from the
@@ -119,6 +125,13 @@ type AuthSecretOptions = AuthSimpleSecretOptions | AuthVersionedSecretOptions;
  * that throws never breaks the authentication flow — the failure is
  * swallowed after the listener runs.
  */
+/** What `emergencyLockout` removed. */
+interface LockoutResult {
+  removedPasskeys: number;
+  removedProviderAccounts: number;
+  revokedSessions: number;
+}
+
 export type AuthSecurityEvent =
   | { email: string; path: string; type: "credentials_rejected" }
   | { email: string; type: "email_otp_delivery_failed" }
@@ -127,15 +140,18 @@ export type AuthSecurityEvent =
   | { email: string; type: "email_otp_request_throttled" }
   | { email: string; type: "email_otp_requested" }
   | { type: "email_otp_verification_error" }
+  | { email: string; type: "email_otp_verification_throttled" }
   | { email: string; type: "magic_link_delivery_failed" }
   | { email: string; type: "magic_link_delivery_suppressed" }
   | { type: "magic_link_issuance_failed" }
   | { email: string; type: "magic_link_request_throttled" }
   | { email: string; type: "magic_link_requested" }
   | { type: "magic_link_verification_error" }
+  | { passkeyId: string; type: "passkey_registered"; userId: string }
+  | { passkeyId: string; type: "passkey_removed"; userId: string }
   | { providerId: string; type: "provider_account_linked"; userId: string }
   | { providerId: string; type: "provider_account_unlinked"; userId: string }
-  | { revokedSessions: number; type: "emergency_lockout"; userId: string }
+  | (LockoutResult & { type: "emergency_lockout"; userId: string })
   | { origin: string | null; path: string; type: "request_origin_rejected" }
   | { path: string; type: "request_rate_limited" }
   | { sessionId: string; type: "session_created"; userId: string }
@@ -154,6 +170,17 @@ interface BaseAuthPolicyConfiguration {
   cookiePrefix: string;
   /** @deprecated Use `baseURL`. */
   authServerURL?: string;
+  /**
+   * Codes and sign-in links one address can receive in a window, however many IP addresses ask. Each new code
+   * replaces the last one, so this also bounds how many codes an attacker can try. Default: 5 per hour.
+   */
+  emailAddressRateLimit?: AuthEmailOtpRateLimit;
+  /**
+   * Email codes one address can submit in a window. Later attempts fail without being checked. A successful sign-in
+   * resets the count. Default: 10 per hour.
+   */
+  emailOtpAttemptLimit?: AuthEmailOtpRateLimit;
+  /** Per-IP limit on code requests and code sign-ins. Default: 3 per 10 minutes. */
   emailOtpRateLimit?: AuthEmailOtpRateLimit;
   /**
    * Accept email OTP sign-in and sign-out from native apps that send no `Origin` header and carry
@@ -193,6 +220,11 @@ interface AuthRuntimeOptions {
   onSecurityEvent?: AuthSecurityEventListener;
   sendVerificationOTP(email: AuthEmail): Promise<void>;
   sessionExpiresIn?: number;
+  /**
+   * Seconds since sign-in during which a session may add a passkey or unlink a provider. Older sessions must sign in
+   * again first, so a stolen session cannot add a lasting credential. Default: 900.
+   */
+  sessionFreshAge?: number;
   sessionUpdateAge?: number;
   waitUntil(task: Promise<void>): void;
 }
@@ -250,7 +282,10 @@ interface StoredAuthSessionSummary {
 
 interface AuthInstance<TPolicy extends AuthPolicy> {
   agentAccess?: AuthAgentAccess;
-  /** Revokes sessions and enabled agent grants together, reports `emergency_lockout`, and returns the session count. */
+  /**
+   * Revokes sessions and enabled agent grants and removes passkeys and provider links in one batch, so only a new
+   * email sign-in gets back in. Reports `emergency_lockout` with each count and returns the session count.
+   */
   emergencyLockout(userId: string): Promise<number>;
   handler(request: Request): Promise<Response>;
   /** Lists `userId`'s active sessions, newest first. */
@@ -377,10 +412,14 @@ function positiveInteger(value: number | undefined, fallback: number, code: stri
   return result;
 }
 
-function resolveEmailOtpRateLimit(value: AuthEmailOtpRateLimit | undefined): AuthEmailOtpRateLimit {
+function resolveRateLimit(
+  value: AuthEmailOtpRateLimit | undefined,
+  fallback: AuthEmailOtpRateLimit,
+  code: string,
+): AuthEmailOtpRateLimit {
   return {
-    max: positiveInteger(value?.max, 3, "owner_auth_email_otp_rate_limit_invalid"),
-    window: positiveInteger(value?.window, 10 * 60, "owner_auth_email_otp_rate_limit_invalid"),
+    max: positiveInteger(value?.max, fallback.max, code),
+    window: positiveInteger(value?.window, fallback.window, code),
   };
 }
 
@@ -511,7 +550,11 @@ function resolveAuthPolicy(options: BaseAuthPolicyOptions): AuthPolicy {
     basePath: normalizeBasePath(options.basePath),
     baseURL: baseURL.origin,
     cookiePrefix: normalizeCookiePrefix(options.cookiePrefix),
-    emailOtpRateLimit: resolveEmailOtpRateLimit(options.emailOtpRateLimit),
+    emailOtpRateLimit: resolveRateLimit(
+      options.emailOtpRateLimit,
+      { max: 3, window: 10 * 60 },
+      "owner_auth_email_otp_rate_limit_invalid",
+    ),
     nativeClients: options.nativeClients === true,
     ...(options.turnstile ? { turnstileEnabled: true } : {}),
     origin: browserOrigin.origin,
@@ -545,6 +588,15 @@ async function requestEmail(request: Request): Promise<string | null> {
   } catch {
     return "";
   }
+}
+
+async function requestField(request: Request, field: string): Promise<string | null> {
+  const body: unknown = await request
+    .clone()
+    .json()
+    .catch(() => null);
+  const value = isRecord(body) ? body[field] : null;
+  return typeof value === "string" ? value : null;
 }
 
 async function emitSecurityEvent(
@@ -751,8 +803,98 @@ async function rejectUnauthorizedEmail(
   return errorResponse(401, invalidCredentialsCode);
 }
 
+/**
+ * One IPv6 customer usually holds a whole /64, so counting each address separately would let them make billions of
+ * clients. Group IPv6 addresses by /64, as Better Auth's own limiter does, and keep IPv4 addresses as they are.
+ */
+function rateLimitNetwork(address: string): string {
+  const value = address.trim().toLowerCase();
+  if (!value.includes(":")) return value;
+  // Only an IPv4-mapped address (`::ffff:a.b.c.d`) is really IPv4. Other addresses with a dotted tail stay IPv6.
+  const mapped = /^(?:::|(?:0{1,4}:){5})ffff:(\d{1,3}(?:\.\d{1,3}){3})$/u.exec(value);
+  if (mapped?.[1]) return mapped[1];
+  const [head = "", tail] = value.split("::", 2);
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups =
+    tail === undefined
+      ? left
+      : [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return `${groups
+    .slice(0, 4)
+    .map((group) => group.padStart(4, "0"))
+    .join(":")}::/64`;
+}
+
 function clientIp(request: Request): string {
-  return request.headers.get("cf-connecting-ip")?.trim() || NO_TRUSTED_IP_KEY;
+  const address = request.headers.get("cf-connecting-ip")?.trim();
+  return address ? rateLimitNetwork(address) : NO_TRUSTED_IP_KEY;
+}
+
+function bodyTooLargeResponse(): Response {
+  return Response.json(
+    { code: "request_body_too_large", message: "request_body_too_large" },
+    { headers: { "Cache-Control": "no-store" }, status: 413 },
+  );
+}
+
+/**
+ * Reads at most `MAX_AUTH_BODY_BYTES` and returns a copy whose body is already in memory, so every later read and
+ * clone is bounded. Returns null when the body is larger, whatever `Content-Length` claims.
+ */
+async function boundedRequest(request: Request): Promise<Request | null> {
+  if (request.body === null) return request;
+  const declared = Number(request.headers.get("Content-Length") ?? "0");
+  if (declared > MAX_AUTH_BODY_BYTES) {
+    await request.body.cancel().catch(() => undefined);
+    return null;
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_AUTH_BODY_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new Request(request.url, { body, headers: request.headers, method: request.method });
+}
+
+/**
+ * Atomically counts one event against a per-address window and returns the count so far. Unlike the per-IP counters,
+ * `lastRequest` holds the time the window ends, so neither Better Auth's cleanup (which removes rows older than its
+ * own longest window) nor `pruneRateLimits` can clear a counter before its window is over.
+ */
+async function consumeAddressCount(
+  database: D1Database,
+  rateLimitTable: string,
+  key: string,
+  windowSeconds: number,
+): Promise<number> {
+  const now = Date.now();
+  const row = await database
+    .prepare(
+      `INSERT INTO "${rateLimitTable}" ("id", "key", "count", "lastRequest")
+       VALUES (?1, ?2, 1, ?3)
+       ON CONFLICT("key") DO UPDATE SET
+         "count" = CASE WHEN "lastRequest" <= ?4 THEN 1 ELSE "count" + 1 END,
+         "lastRequest" = CASE WHEN "lastRequest" <= ?4 THEN ?3 ELSE "lastRequest" END
+       RETURNING "count"`,
+    )
+    .bind(crypto.randomUUID(), key, now + windowSeconds * 1000, now)
+    .first<{ count: number }>();
+  return row?.count ?? Number.POSITIVE_INFINITY;
 }
 
 /**
@@ -962,16 +1104,36 @@ async function revokeAllAuthSessionsForUser(
   database: D1Database,
   sessionTable: string,
   userId: string,
-  disconnectStatements?: D1PreparedStatement[],
 ): Promise<number> {
-  const removeSessions = database.prepare(`DELETE FROM "${sessionTable}" WHERE "userId" = ?`).bind(userId);
-  // One D1 batch prevents a new login between revocations. Remove grants first so the session
-  // trigger has no grants left to delete and only sessions count toward the lockout event.
-  const result = disconnectStatements
-    ? (await database.batch([...disconnectStatements, removeSessions])).at(-1)
-    : await removeSessions.run();
-  if (!result) throw new Error("auth_session_revocation_failed");
+  const result = await database.prepare(`DELETE FROM "${sessionTable}" WHERE "userId" = ?`).bind(userId).run();
   return result.meta.changes;
+}
+
+/**
+ * Removes every way back in except a new email sign-in: agent grants, passkeys, provider links, and sessions. One D1
+ * batch prevents a new login between the steps. Grants go first so the session trigger has none left to delete, and
+ * sessions go last so a credential cannot outlive them.
+ */
+async function lockOutUser(
+  database: D1Database,
+  tables: AuthTableNames,
+  userId: string,
+  disconnectStatements: D1PreparedStatement[] = [],
+): Promise<LockoutResult> {
+  const remove = (table: string) => database.prepare(`DELETE FROM "${table}" WHERE "userId" = ?`).bind(userId);
+  const results = await database.batch([
+    ...disconnectStatements,
+    remove(tables.passkey),
+    remove(tables.account),
+    remove(tables.session),
+  ]);
+  const [passkeys, accounts, sessions] = results.slice(-3);
+  if (!passkeys || !accounts || !sessions) throw new Error("auth_session_revocation_failed");
+  return {
+    removedPasskeys: passkeys.meta.changes,
+    removedProviderAccounts: accounts.meta.changes,
+    revokedSessions: sessions.meta.changes,
+  };
 }
 
 async function pruneAuthRateLimits(
@@ -1030,6 +1192,21 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
     options.sessionUpdateAge,
     DEFAULT_SESSION_UPDATE_AGE_SECONDS,
     "owner_auth_session_update_age_invalid",
+  );
+  const sessionFreshAge = positiveInteger(
+    options.sessionFreshAge,
+    DEFAULT_SESSION_FRESH_AGE_SECONDS,
+    "auth_session_fresh_age_invalid",
+  );
+  const emailAddressRateLimit = resolveRateLimit(
+    options.emailAddressRateLimit,
+    { max: 5, window: 60 * 60 },
+    "auth_email_address_rate_limit_invalid",
+  );
+  const emailOtpAttemptLimit = resolveRateLimit(
+    options.emailOtpAttemptLimit,
+    { max: 10, window: 60 * 60 },
+    "auth_email_otp_attempt_limit_invalid",
   );
 
   const magicLink = options.magicLink ? resolveMagicLink(options.magicLink, policy.origin) : null;
@@ -1201,6 +1378,7 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
       ...(options.socialProviders ? { socialProviders: options.socialProviders } : {}),
       session: {
         expiresIn: sessionExpiresIn,
+        freshAge: sessionFreshAge,
         modelName: policy.tableNames.session,
         updateAge: sessionUpdateAge,
       },
@@ -1237,6 +1415,20 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
 
   const knownPaths = registeredAuthPaths(policy.basePath, Object.values(auth.api), providerIds);
   const agentAccess = agent?.access(auth);
+
+  // Counter rows hold a keyed digest of the address, never the address itself.
+  async function addressKey(kind: "email-attempt" | "email-send", email: string): Promise<string> {
+    return `${kind}:${await makeSignature(`santi-auth/${kind}/v1\0${email}`, currentSecret)}`;
+  }
+
+  async function withinAddressLimit(key: string, limit: AuthEmailOtpRateLimit): Promise<boolean> {
+    const count = await consumeAddressCount(options.database, policy.tableNames.rateLimit, key, limit.window);
+    return count <= limit.max;
+  }
+
+  async function clearAddressCount(key: string): Promise<void> {
+    await options.database.prepare(`DELETE FROM "${policy.tableNames.rateLimit}" WHERE "key" = ?`).bind(key).run();
+  }
 
   function failedVerification(response: Response): Response {
     if (response.status >= 500) {
@@ -1275,16 +1467,23 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
       });
       return;
     }
+    // The public answer stays the same, so only this event shows that no email was sent.
+    const throttled = {
+      email,
+      type: sendsLink ? "magic_link_request_throttled" : "email_otp_request_throttled",
+    } as const;
+    // Per-IP limits cannot stop a caller with many addresses. This one caps the emails, and therefore the fresh codes
+    // to guess, that one address receives. Codes and links share it.
+    if (!(await withinAddressLimit(await addressKey("email-send", email), emailAddressRateLimit))) {
+      await emitSecurityEvent(options.onSecurityEvent, throttled);
+      return;
+    }
     const response = await auth.handler(
       await sessionRequest(policy, sendsLink ? magicLinkSendRequest(request, email) : request, nativeTransport),
     );
     void response.body?.cancel().catch(() => undefined);
-    // The public answer stays the same, so only this event shows that no email was sent.
     if (response.status === 429) {
-      await emitSecurityEvent(options.onSecurityEvent, {
-        email,
-        type: sendsLink ? "magic_link_request_throttled" : "email_otp_request_throttled",
-      });
+      await emitSecurityEvent(options.onSecurityEvent, throttled);
       return;
     }
     if (response.status >= 500) throw new Error("auth_email_credential_issuance_failed");
@@ -1326,6 +1525,51 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
     return opensLink || !knownPaths.has(pathname) ? new Response(null, { status: 404 }) : prepared;
   }
 
+  /** Every email-code sign-in counts against its address, approved or not, so the limit reveals nothing. */
+  async function codeSignIn(request: Request): Promise<Response> {
+    const email = await requestEmail(request);
+    const key = email ? await addressKey("email-attempt", email) : null;
+    if (email && key && !(await withinAddressLimit(key, emailOtpAttemptLimit))) {
+      const event: AuthSecurityEvent = { email, type: "email_otp_verification_throttled" };
+      options.waitUntil(deferLifecycleTask(() => emitSecurityEvent(options.onSecurityEvent, event)));
+      return invalidSignInCodeResponse();
+    }
+    const response = await protocolHandler(request);
+    if (!response.ok) return failedVerification(response);
+    if (key) await clearAddressCount(key);
+    return shapeSessionTransport(policy, request, response, nativeTransport);
+  }
+
+  /** The passkey a removal request names, read before Better Auth consumes the body. */
+  function removedPasskeyId(request: Request): Promise<string | null> {
+    return isPostTo(policy, request, PASSKEY_REMOVAL_PATH) ? requestField(request, "id") : Promise.resolve(null);
+  }
+
+  /** Passkeys outlive sessions, so every change is reported for the owner to review. */
+  async function reportPasskeyChange(
+    request: Request,
+    response: Response,
+    removedId: string | null,
+    userId: string | undefined,
+  ): Promise<void> {
+    if (removedId && userId) {
+      await emitSecurityEvent(options.onSecurityEvent, { passkeyId: removedId, type: "passkey_removed", userId });
+      return;
+    }
+    if (!isPostTo(policy, request, PASSKEY_REGISTRATION_PATH)) return;
+    const passkey: unknown = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    if (isRecord(passkey) && typeof passkey.id === "string" && typeof passkey.userId === "string") {
+      await emitSecurityEvent(options.onSecurityEvent, {
+        passkeyId: passkey.id,
+        type: "passkey_registered",
+        userId: passkey.userId,
+      });
+    }
+  }
+
   async function admittedResponse(request: Request): Promise<Response> {
     if (
       isNativeAuthRequest(policy, request) &&
@@ -1344,10 +1588,12 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
     if (isPostTo(policy, request, MAGIC_LINK_VERIFY_PATH)) {
       return withCors(policy, request, await verifyMagicLink(request));
     }
-    const response = await protocolHandler(request);
-    if (!response.ok && isPostTo(policy, request, EMAIL_OTP_SIGN_IN_PATH)) {
-      return withCors(policy, request, failedVerification(response));
+    if (isPostTo(policy, request, EMAIL_OTP_SIGN_IN_PATH)) {
+      return withCors(policy, request, await codeSignIn(request));
     }
+    const removedId = await removedPasskeyId(request);
+    const response = await protocolHandler(request);
+    if (response.ok) await reportPasskeyChange(request, response, removedId, currentSession?.user.id);
     const shaped = await shapeSessionTransport(policy, request, response, nativeTransport);
     return withCors(policy, request, shaped);
   }
@@ -1355,19 +1601,20 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
   return {
     ...(agentAccess ? { agentAccess } : {}),
     emergencyLockout: async (userId: string): Promise<number> => {
-      const revokedSessions = await revokeAllAuthSessionsForUser(
+      const result = await lockOutUser(
         options.database,
-        policy.tableNames.session,
+        policy.tableNames,
         userId,
         agent?.disconnectStatements(userId),
       );
-      await emitSecurityEvent(options.onSecurityEvent, { revokedSessions, type: "emergency_lockout", userId });
-      return revokedSessions;
+      await emitSecurityEvent(options.onSecurityEvent, { ...result, type: "emergency_lockout", userId });
+      return result.revokedSessions;
     },
     handler: async (incoming: Request): Promise<Response> => {
       const prepared = prepareRequest(incoming);
       if (prepared instanceof Response) return prepared;
-      const incomingRequest = prepared.request;
+      const incomingRequest = await boundedRequest(prepared.request);
+      if (!incomingRequest) return withCors(policy, prepared.request, bodyTooLargeResponse());
       const rejection = await enforceAuthRequest(policy, authorizeEmail, invalidCredentialsCode, incomingRequest, {
         allowMissingOrigin: prepared.allowMissingOrigin,
         codeRequest,

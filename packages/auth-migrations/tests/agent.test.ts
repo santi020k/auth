@@ -6,12 +6,11 @@ import { describe, it } from "node:test";
 
 import {
   AUTH_AGENT_ACCESS_TABLES,
-  AUTH_D1_MIGRATION,
   type AuthAgentMigrationOptions,
-  createAuthD1Migration,
   generateAuthAgentMigration,
   generateAuthAgentMigrationStatements,
-} from "../src/index.js";
+} from "../src/agent.js";
+import { createAuthD1Migration } from "../src/index.js";
 
 function reviewedMigration(file: string): string {
   const sql = readFileSync(resolve(process.cwd(), "../../apps/playground/migrations", file), "utf8");
@@ -50,7 +49,7 @@ void describe("agent migrations", () => {
     context.after(() => {
       database.close();
     });
-    database.exec(AUTH_D1_MIGRATION);
+    database.exec(createAuthD1Migration());
     database.exec(generateAuthAgentMigration({ component: "access" }));
     database.exec(generateAuthAgentMigration({ component: "session-revocation" }));
     const table = database.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name = ?");

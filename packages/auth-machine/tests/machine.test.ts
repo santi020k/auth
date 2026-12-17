@@ -1,18 +1,33 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 
 import {
   assertMachineScopes,
   createMachineCredential,
-  hashMachineToken,
   listMachineCredentialInventory,
   type MachineAuthEvent,
+  type MachineCrypto,
   machineHasScopes,
   parseMachineCredentials,
   resolveMachineBearer,
   revokeMachineCredential,
   rotateMachineCredential,
 } from "../src/index.js";
+
+function sha256(token: string): string {
+  return `sha256:${createHash("sha256").update(token).digest("hex")}`;
+}
+
+function filledCrypto(value: number): MachineCrypto {
+  return {
+    getRandomValues: <T extends ArrayBufferView | null>(array: T): T => {
+      if (array instanceof Uint8Array) array.fill(value);
+      return array;
+    },
+    subtle: crypto.subtle,
+  };
+}
 
 const createdAt = Date.parse("2026-09-25T00:00:00Z");
 const expiresAt = "2027-01-01T00:00:00Z";
@@ -32,7 +47,7 @@ void describe("machine authentication", () => {
   void it("creates an expiring high-entropy token while keeping only its digest in server metadata", async () => {
     const created = await createMachineCredential(options());
     assert.match(created.token, /^sma_codex-marketing_[A-Za-z0-9_-]{43}$/u);
-    assert.equal(created.record.tokenHash, await hashMachineToken(created.token));
+    assert.equal(created.record.tokenHash, sha256(created.token));
     assert.equal(created.record.createdAt, "2026-09-25T00:00:00.000Z");
     assert.equal(created.record.expiresAt, expiresAt);
     assert.equal(JSON.stringify(created.record).includes(created.token), false);
@@ -79,6 +94,48 @@ void describe("machine authentication", () => {
         null,
       );
       assert.deepEqual(rejected, [{ credentialId: "codex-marketing", reason, type: "machine_auth_rejected" }]);
+    }
+  });
+
+  void it("keeps the token format and stored digest stable", async () => {
+    // A change here invalidates every credential already issued. Treat it as a breaking change.
+    const created = await createMachineCredential({ ...options(), crypto: filledCrypto(7) });
+    assert.equal(created.token, "sma_codex-marketing_BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc");
+    assert.equal(created.record.tokenHash, "sha256:c7f93fa453a99fb76400b81095a1dcd1b0b13d358a0f47af9d9e3bd705efb693");
+  });
+
+  void it("accepts the bearer scheme in any letter case", async () => {
+    const created = await createMachineCredential(options());
+    for (const scheme of ["bearer", "BEARER", "Bearer"]) {
+      const request = new Request("https://planner.example.com/mcp", {
+        headers: { Authorization: `${scheme} ${created.token}` },
+      });
+      assert.notEqual(await resolveMachineBearer(request, [created.record], { now: createdAt }), null);
+    }
+  });
+
+  void it("checks the secret before the lifecycle so a wrong secret learns nothing about the credential", async () => {
+    const created = await createMachineCredential(options());
+    const forged = new Request("https://planner.example.com/mcp", {
+      headers: { Authorization: `Bearer sma_codex-marketing_${"A".repeat(43)}` },
+    });
+    for (const record of [
+      { ...created.record, revokedAt: "2026-09-25T00:00:00Z" },
+      { ...created.record, notBefore: "2026-10-01T00:00:00Z" },
+    ]) {
+      const events: MachineAuthEvent[] = [];
+      assert.equal(
+        await resolveMachineBearer(forged, [record], {
+          now: createdAt,
+          onSecurityEvent: (event) => {
+            events.push(event);
+          },
+        }),
+        null,
+      );
+      assert.deepEqual(events, [
+        { credentialId: "codex-marketing", reason: "digest_mismatch", type: "machine_auth_rejected" },
+      ]);
     }
   });
 
@@ -138,7 +195,7 @@ void describe("machine authentication", () => {
     }
     assert.deepEqual(lookedUp, []);
     assert.equal(events.length, 3);
-    assert.ok(events.every((event) => event.type === "machine_auth_rejected" && event.credentialId === "unknown"));
+    assert.ok(events.every((event) => event.type === "machine_auth_rejected" && event.credentialId === null));
     assert.equal(JSON.stringify(events).includes("padding"), false);
   });
 
@@ -184,7 +241,7 @@ void describe("machine authentication", () => {
     assert.equal(machineHasScopes(principal, []), false);
     assert.throws(() => {
       assertMachineScopes(principal, []);
-    }, /machine_auth_scope_required/u);
+    }, /auth_machine_scope_required/u);
   });
 
   void it("rejects missing lifecycle fields, malformed records, duplicates, and raw tokens", async () => {
@@ -200,14 +257,14 @@ void describe("machine authentication", () => {
       JSON.stringify([{ ...created.record, scopes: [`reports:${"a".repeat(120)}`] }]),
       JSON.stringify([created.record, { ...created.record, subject: "machine:other" }]),
     ]) {
-      assert.throws(() => parseMachineCredentials(value), /machine_auth_credentials_invalid/u);
+      assert.throws(() => parseMachineCredentials(value), /auth_machine_credentials_invalid/u);
     }
   });
 
   void it("rejects credentials that are already expired when created", async () => {
     await assert.rejects(
       createMachineCredential({ ...options(), expiresAt: "2026-09-24T00:00:00Z" }),
-      /machine_auth_credentials_invalid/u,
+      /auth_machine_credentials_invalid/u,
     );
   });
 
@@ -246,7 +303,7 @@ void describe("machine authentication", () => {
     const original = await createMachineCredential(options());
     const retirePreviousAt = "2026-09-25T00:05:00.000Z";
     const rotated = await rotateMachineCredential(original.record, {
-      entropySource: (length) => new Uint8Array(length).fill(7),
+      crypto: filledCrypto(7),
       expiresAt: "2027-06-01T00:00:00Z",
       newCredentialId: "codex-marketing-2",
       now: createdAt,
@@ -255,7 +312,7 @@ void describe("machine authentication", () => {
     assert.equal(rotated.previousRecord.revokedAt, retirePreviousAt);
     assert.equal(rotated.replacement.record.credentialId, "codex-marketing-2");
     assert.equal(rotated.replacement.record.subject, original.record.subject);
-    assert.equal(rotated.replacement.record.tokenHash, await hashMachineToken(rotated.replacement.token));
+    assert.equal(rotated.replacement.record.tokenHash, sha256(rotated.replacement.token));
 
     const originalRequest = new Request("https://planner.example.com/mcp", {
       headers: { Authorization: `Bearer ${original.token}` },
@@ -270,11 +327,7 @@ void describe("machine authentication", () => {
     );
   });
 
-  void it("rejects invalid entropy and implicit rotation retirement", async () => {
-    await assert.rejects(
-      createMachineCredential({ ...options(), entropySource: () => new Uint8Array(31) }),
-      /machine_auth_entropy_invalid/u,
-    );
+  void it("rejects implicit rotation retirement", async () => {
     const original = await createMachineCredential(options());
     await assert.rejects(
       rotateMachineCredential(original.record, {
@@ -283,7 +336,7 @@ void describe("machine authentication", () => {
         now: createdAt - 1,
         retirePreviousAt: "2026-09-25T00:05:00.000Z",
       }),
-      /machine_auth_credentials_invalid/u,
+      /auth_machine_credentials_invalid/u,
     );
     await assert.rejects(
       rotateMachineCredential(original.record, {
@@ -292,7 +345,7 @@ void describe("machine authentication", () => {
         now: createdAt,
         retirePreviousAt: "2026-09-24T23:59:59.000Z",
       }),
-      /machine_auth_credentials_invalid/u,
+      /auth_machine_credentials_invalid/u,
     );
     await assert.rejects(
       rotateMachineCredential(original.record, {
@@ -301,7 +354,7 @@ void describe("machine authentication", () => {
         now: createdAt,
         retirePreviousAt: "2026-09-25T00:05:00.000Z",
       }),
-      /machine_auth_credentials_invalid/u,
+      /auth_machine_credentials_invalid/u,
     );
   });
 });

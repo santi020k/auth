@@ -72,6 +72,14 @@ export function createPlaygroundAgentRoutes<E extends Env>(
                 ${consent.clientName} requests access to this playground. Verify the client and its callback before
                 approving.
               </p>
+              ${
+                consent.selfRegistered
+                  ? html`<p>
+                      <strong>Unverified client.</strong> It registered itself without a signed-in user, so anyone could
+                      have chosen its name. Approve only if you started this connection and recognize the callback.
+                    </p>`
+                  : ""
+              }
               <section class="panel" aria-label="Access request">
                 <p>Callback <code>${consent.callback}</code></p>
                 <ul>

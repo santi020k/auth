@@ -74,6 +74,18 @@ void describe("auth browser client", () => {
     assert.equal(normalizeAuthClientError({ code: "_".repeat(100_000) }).code, "auth_request_failed");
   });
 
+  void it("asks for a new sign-in when a change needs a recent one", () => {
+    assert.deepEqual(
+      normalizeAuthClientError({ code: "SESSION_NOT_FRESH", message: "Session is not fresh", status: 403 }),
+      {
+        code: "recent_authentication_required",
+        diagnostic: { code: "SESSION_NOT_FRESH", message: "Session is not fresh", name: null },
+        message: "For your security, sign in again before making this change.",
+        status: 403,
+      },
+    );
+  });
+
   void it("separates passkey guidance from WebAuthn diagnostics", () => {
     const cause = new DOMException(
       "The operation either timed out or was not allowed. See the WebAuthn privacy considerations.",

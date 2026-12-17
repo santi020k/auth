@@ -61,6 +61,23 @@ app.use(
 Requests with no `Origin` header continue normally for same-origin and server-to-server use. Requests carrying an
 unlisted origin receive `403`; credentialed responses echo only the exact matched origin and include `Vary: Origin`.
 
+Session cookies are `SameSite=Lax`, which still lets a sibling subdomain send them. Pass `allowedOrigins` to
+`createRequireHonoAuth` or `createRequireRecentHonoAuth` to refuse a state-changing request from any other origin:
+
+```ts
+app.use(
+  "/private/*",
+  createRequireHonoAuth({
+    allowedOrigins: ["https://app.example.com"],
+    createAuth: (context) => createAuth(context.env, context.req.raw),
+  }),
+);
+```
+
+A `DELETE`, `PATCH`, `POST`, or `PUT` whose `Origin` is not listed receives `403` with `request_origin_not_allowed`
+before the session is read. Requests without an `Origin` header, such as native and server clients, continue to the
+session check. List every origin your own pages use. The option is off when omitted, and an empty list is rejected.
+
 Sensitive product routes can additionally require a recently created authentication session:
 
 ```ts

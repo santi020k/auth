@@ -30,7 +30,7 @@
       "entry": ["src/index.ts", "tests/**/*.test.ts"]
     },
     "packages/auth-migrations": {
-      "entry": ["src/index.ts", "src/cli.ts", "tests/**/*.test.ts"]
+      "entry": ["src/index.ts", "src/agent.ts", "src/cli.ts", "tests/**/*.test.ts"]
     },
     "packages/auth-recovery": {
       "entry": ["src/index.ts", "tests/**/*.test.ts"]

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-import { type AuthD1TestHarness, createAuthD1TestHarness, readResponseCookie } from "@santi020k/auth-testing";
+import { type AuthD1TestHarness, createAuthD1TestHarness, readResponseCookies } from "@santi020k/auth-testing";
 
 import {
   type AuthMagicLinkEmail,
@@ -159,7 +159,7 @@ void describe("magic links", () => {
     const signIn = await auth.handler(post("/magic-link/verify", { token }));
     assert.equal(signIn.status, 200, await signIn.clone().text());
     assert.deepEqual(await signIn.clone().json(), { success: true });
-    const session = await auth.resolveSession(new Headers({ Cookie: readResponseCookie(signIn) }));
+    const session = await auth.resolveSession(new Headers({ Cookie: readResponseCookies(signIn) }));
     assert.equal(session?.email, "link@example.com");
     const user = await harness?.database
       .prepare("SELECT name, emailVerified FROM user WHERE email = ?")
@@ -344,7 +344,7 @@ void describe("OpenID Connect providers", () => {
     const callback = new URL(`${origin}/api/auth/callback/acme`);
     callback.searchParams.set("code", "code");
     callback.searchParams.set("state", authorization.searchParams.get("state") ?? "");
-    const headers = requestHeaders({ Cookie: readResponseCookie(start) });
+    const headers = requestHeaders({ Cookie: readResponseCookies(start) });
     headers.delete("Origin");
     const response = await auth.handler(new Request(callback, { headers }));
     return { authorization, response };

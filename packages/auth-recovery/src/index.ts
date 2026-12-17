@@ -32,8 +32,11 @@ export interface RecoveryCodeStore {
   replaceRecoveryCodes(input: ReplaceRecoveryCodesInput): Promise<void>;
 }
 
+/** The Web Crypto features this package uses. Defaults to `globalThis.crypto`. Tests may pass a deterministic one. */
+export type RecoveryCodeCrypto = Pick<Crypto, "getRandomValues" | "subtle">;
+
 export interface RecoveryCodeCryptoOptions {
-  crypto?: Crypto;
+  crypto?: RecoveryCodeCrypto;
 }
 
 export interface IssueRecoveryCodesOptions extends RecoveryCodeCryptoOptions {
@@ -56,7 +59,7 @@ export interface DigestRecoveryCodeOptions extends RecoveryCodeCryptoOptions {
   subject: string;
 }
 
-function resolveCrypto(value: Crypto | undefined): Crypto {
+function resolveCrypto(value: RecoveryCodeCrypto | undefined): RecoveryCodeCrypto {
   return value ?? globalThis.crypto;
 }
 

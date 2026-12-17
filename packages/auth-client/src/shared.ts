@@ -93,6 +93,7 @@ function normalizedErrorCode(value: string): string {
 }
 
 const DEFAULT_FAILURE_MESSAGE = "Authentication request failed";
+const RECENT_AUTHENTICATION_MESSAGE = "For your security, sign in again before making this change.";
 const DEFAULT_CLIENT_FAILURE_MESSAGE =
   "We couldn't complete the authentication request. Check your connection and try again.";
 
@@ -240,9 +241,14 @@ export function normalizeAuthClientError(value: unknown): AuthClientFailure {
   if (clientFailure) return clientFailure;
   if (isRecord(source)) {
     const status = typeof source.status === "number" && Number.isFinite(source.status) ? source.status : null;
+    const code = normalizedErrorCode(recordErrorCode(source));
+    // Adding a passkey or unlinking a provider needs a recent sign-in; say what to do instead of the server's text.
+    if (code === "session_not_fresh") {
+      return { code: "recent_authentication_required", diagnostic, message: RECENT_AUTHENTICATION_MESSAGE, status };
+    }
     const message =
       typeof source.message === "string" && source.message.trim() ? source.message : DEFAULT_FAILURE_MESSAGE;
-    return { code: normalizedErrorCode(recordErrorCode(source)), diagnostic, message, status };
+    return { code, diagnostic, message, status };
   }
   return { code: "auth_request_failed", diagnostic: null, message: DEFAULT_FAILURE_MESSAGE, status: null };
 }

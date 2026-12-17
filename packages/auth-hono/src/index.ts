@@ -11,6 +11,11 @@ const DEFAULT_CORS_HEADERS = ["Content-Type"] as const;
 const DEFAULT_CORS_METHODS = ["DELETE", "GET", "OPTIONS", "PATCH", "POST"] as const;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
+/** Every response this package writes uses the same body as `@santi020k/auth-cloudflare` and is never cached. */
+function errorResponse(code: string, status: 401 | 403): Response {
+  return Response.json({ code, message: code }, { headers: { "Cache-Control": "no-store" }, status });
+}
+
 export interface AuthSessionIdentity {
   email: string;
   userId: string;
@@ -42,7 +47,50 @@ export async function resolveHonoAuthSession<
   return (await createAuth(context)).resolveSession(context.req.raw.headers);
 }
 
-export interface RequireHonoAuthOptions<E extends Env, TIdentity extends AuthSessionIdentity = AuthSessionIdentity> {
+/**
+ * Origins allowed to make state-changing requests with the session cookie. Session cookies are `SameSite=Lax`, which a
+ * sibling subdomain still counts as same-site, so list every origin your own pages use. A `DELETE`, `PATCH`, `POST`, or
+ * `PUT` that carries any other `Origin` is refused with 403 before the session is read. Requests without an `Origin`
+ * header, such as native and server clients, pass to the session check.
+ */
+export interface HonoAuthOriginOptions {
+  allowedOrigins?: readonly string[];
+}
+
+function isCredentialedCorsOrigin(url: URL): boolean {
+  const secure = url.protocol === "https:" || (LOCAL_HOSTS.has(url.hostname) && url.protocol === "http:");
+  return secure && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash;
+}
+
+function normalizeCorsOrigin(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("auth_hono_cors_origin_invalid");
+  }
+  if (value === "*") throw new Error("auth_hono_cors_origin_invalid");
+  if (!isCredentialedCorsOrigin(url)) throw new Error("auth_hono_cors_origin_invalid");
+  return url.origin;
+}
+
+const STATE_CHANGING_METHODS = new Set(["DELETE", "PATCH", "POST", "PUT"]);
+
+function requestOriginGuard(allowedOrigins: readonly string[] | undefined): (request: Request) => Response | null {
+  if (allowedOrigins === undefined) return () => null;
+  if (allowedOrigins.length === 0) throw new Error("auth_hono_request_origins_required");
+  const permitted = new Set(allowedOrigins.map(normalizeCorsOrigin));
+  return (request) => {
+    const origin = request.headers.get("Origin");
+    if (origin === null || !STATE_CHANGING_METHODS.has(request.method.toUpperCase())) return null;
+    return permitted.has(origin) ? null : errorResponse("request_origin_not_allowed", 403);
+  };
+}
+
+export interface RequireHonoAuthOptions<
+  E extends Env,
+  TIdentity extends AuthSessionIdentity = AuthSessionIdentity,
+> extends HonoAuthOriginOptions {
   createAuth: HonoAuthFactory<E, TIdentity>;
   onAuthenticated?(context: Context<E>, identity: TIdentity): void | Promise<void>;
   onUnauthorized?(context: Context<E>): Response | Promise<Response>;
@@ -51,11 +99,14 @@ export interface RequireHonoAuthOptions<E extends Env, TIdentity extends AuthSes
 export function createRequireHonoAuth<E extends Env, TIdentity extends AuthSessionIdentity = AuthSessionIdentity>(
   options: RequireHonoAuthOptions<E, TIdentity>,
 ): MiddlewareHandler<E> {
+  const rejectOrigin = requestOriginGuard(options.allowedOrigins);
   return async (context, next) => {
+    const rejected = rejectOrigin(context.req.raw);
+    if (rejected) return rejected;
     const identity = await resolveHonoAuthSession(context, options.createAuth);
     if (!identity) {
       if (options.onUnauthorized) return options.onUnauthorized(context);
-      return context.json({ error: "authentication_required" }, 401);
+      return errorResponse("authentication_required", 401);
     }
     await options.onAuthenticated?.(context, identity);
     await next();
@@ -63,8 +114,9 @@ export function createRequireHonoAuth<E extends Env, TIdentity extends AuthSessi
 }
 
 type JsonPrimitive = boolean | null | number | string;
+/** A custom machine error body. `code` is required so clients can read every failure the same way. */
 export interface HonoMachineAuthErrorBody extends Readonly<Record<string, JsonPrimitive | readonly JsonPrimitive[]>> {
-  readonly error: string;
+  readonly code: string;
 }
 
 export type HonoMachineAuthenticationFailureReason = "machine_authentication_required";
@@ -91,7 +143,8 @@ const MAXIMUM_MACHINE_SCOPES = 50;
 const MAXIMUM_MACHINE_SCOPE_LENGTH = 120;
 
 function machineAuthJsonResponse(body: HonoMachineAuthErrorBody, status: 401 | 403): Response {
-  const fallback = status === 401 ? { error: "machine_authentication_required" } : { error: "machine_scope_required" };
+  const code = status === 401 ? "machine_authentication_required" : "machine_scope_required";
+  const fallback = { code, message: code };
   let payload: string;
   try {
     const encoded = JSON.stringify(body);
@@ -117,7 +170,7 @@ function machineAuthenticationTime(now: (() => number) | undefined): number | un
 function unauthorizedMachineBody(
   mapper: RequireHonoMachineAuthOptions<Env>["unauthorizedBody"],
 ): HonoMachineAuthErrorBody {
-  const fallback = { error: "machine_authentication_required" } as const;
+  const fallback = { code: "machine_authentication_required", message: "machine_authentication_required" } as const;
   try {
     return mapper?.("machine_authentication_required") ?? fallback;
   } catch {
@@ -129,7 +182,7 @@ function insufficientMachineScopeBody(
   mapper: RequireHonoMachineAuthOptions<Env>["insufficientScopeBody"],
   principal: MachinePrincipal,
 ): HonoMachineAuthErrorBody {
-  const fallback = { error: "machine_scope_required" } as const;
+  const fallback = { code: "machine_scope_required", message: "machine_scope_required" } as const;
   try {
     return mapper?.("machine_scope_required", principal) ?? fallback;
   } catch {
@@ -175,7 +228,7 @@ export function createRequireHonoMachineAuth<E extends Env>(
 export interface RequireRecentHonoAuthOptions<
   E extends Env,
   TIdentity extends RecentAuthSessionIdentity = RecentAuthSessionIdentity,
-> {
+> extends HonoAuthOriginOptions {
   createAuth: HonoAuthFactory<E, TIdentity>;
   maxAgeSeconds: number;
   now?: () => number;
@@ -206,15 +259,18 @@ export function createRequireRecentHonoAuth<
   if (!Number.isSafeInteger(options.maxAgeSeconds) || options.maxAgeSeconds <= 0) {
     throw new Error("auth_hono_step_up_max_age_invalid");
   }
+  const rejectOrigin = requestOriginGuard(options.allowedOrigins);
   return async (context, next) => {
+    const rejected = rejectOrigin(context.req.raw);
+    if (rejected) return rejected;
     const identity = await resolveHonoAuthSession(context, options.createAuth);
     if (!identity) {
       if (options.onUnauthorized) return options.onUnauthorized(context);
-      return context.json({ error: "authentication_required" }, 401);
+      return errorResponse("authentication_required", 401);
     }
     if (!isRecentHonoAuthentication(identity, options.maxAgeSeconds, options.now?.() ?? Date.now())) {
       if (options.onStepUpRequired) return options.onStepUpRequired(context, identity);
-      return context.json({ error: "recent_authentication_required" }, 403);
+      return errorResponse("recent_authentication_required", 403);
     }
     await options.onAuthenticated?.(context, identity);
     await next();
@@ -233,23 +289,6 @@ export interface HonoAuthCorsOptions {
   allowedOrigins: readonly string[];
   exposeHeaders?: readonly string[];
   maxAgeSeconds?: number;
-}
-
-function isCredentialedCorsOrigin(url: URL): boolean {
-  const secure = url.protocol === "https:" || (LOCAL_HOSTS.has(url.hostname) && url.protocol === "http:");
-  return secure && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash;
-}
-
-function normalizeCorsOrigin(value: string): string {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new Error("auth_hono_cors_origin_invalid");
-  }
-  if (value === "*") throw new Error("auth_hono_cors_origin_invalid");
-  if (!isCredentialedCorsOrigin(url)) throw new Error("auth_hono_cors_origin_invalid");
-  return url.origin;
 }
 
 function normalizeCorsTokens(values: readonly string[], code: string): string[] {
@@ -280,7 +319,7 @@ function preflightResponse(request: Request, headers: Headers, options: Resolved
   const requestedMethod = request.headers.get("Access-Control-Request-Method")?.toUpperCase();
   if (request.method !== "OPTIONS" || !requestedMethod) return null;
   if (!options.allowMethods.includes(requestedMethod)) {
-    return Response.json({ error: "cors_method_not_allowed" }, { status: 403 });
+    return errorResponse("cors_method_not_allowed", 403);
   }
   const requestedHeaders = (request.headers.get("Access-Control-Request-Headers") ?? "")
     .split(",")
@@ -288,7 +327,7 @@ function preflightResponse(request: Request, headers: Headers, options: Resolved
     .filter(Boolean);
   const permittedHeaders = new Set(options.allowHeaders.map((header) => header.toLowerCase()));
   if (requestedHeaders.some((header) => !permittedHeaders.has(header.toLowerCase()))) {
-    return Response.json({ error: "cors_header_not_allowed" }, { status: 403 });
+    return errorResponse("cors_header_not_allowed", 403);
   }
   headers.set("Access-Control-Allow-Headers", options.allowHeaders.join(", "));
   headers.set("Access-Control-Allow-Methods", options.allowMethods.join(", "));
@@ -327,7 +366,7 @@ export function createHonoAuthCors<E extends Env>(options: HonoAuthCorsOptions):
       await next();
       return;
     }
-    if (!allowedOrigins.has(origin)) return context.json({ error: "origin_not_allowed" }, 403);
+    if (!allowedOrigins.has(origin)) return errorResponse("request_origin_not_allowed", 403);
 
     const headers = new Headers();
     headers.set("Access-Control-Allow-Credentials", "true");

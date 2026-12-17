@@ -6,6 +6,13 @@
 `main` branch receive security fixes. Experimental status means public APIs may change between minor releases; it does
 not weaken the security or disclosure process.
 
+## Dependencies
+
+The packages pin Better Auth and its plugins to exact versions, so applications run the combination this repository
+tests. An application cannot take an upstream security fix by refreshing its lockfile. When Better Auth or another
+pinned dependency publishes a security fix, a patch release of these packages updates the pin. Watch this repository's
+releases and security advisories rather than Better Auth's alone.
+
 ## Reporting a vulnerability
 
 Do not open a public issue containing vulnerability details, credentials, email codes, cookies, passkey material,

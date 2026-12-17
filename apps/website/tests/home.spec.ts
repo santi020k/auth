@@ -21,7 +21,7 @@ test("presents the complete authentication boundary", async ({ page }) => {
   }
   await expect(page.getByText("Preparing for v1", { exact: true })).toBeVisible();
   await expect(page.getByText(`v${packageVersion}`, { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("Available on npm as a 0.x release.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Stable on npm since 1.0.", { exact: true })).toBeVisible();
   await expect(page.locator("#package-availability")).toContainText("rollout checks. npm package page");
   await expect(page.getByRole("link", { name: "npm package page" })).toHaveAttribute(
     "href",
@@ -101,7 +101,7 @@ test("documents multi-user access without moving product authorization into the 
 
   await expect(page).toHaveTitle("Multi-user authentication · Auth by santi020k");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("More accounts, without a shared account system.");
-  await expect(page.getByText("Available since v0.3.0", { exact: true })).toBeVisible();
+  await expect(page.getByText("Stable since v1.0.0", { exact: true })).toBeVisible();
   await expect(page.getByText("createMultiUserAuth", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Membership records, roles, invitations, and recovery", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Expand access without weakening isolation." })).toBeVisible();

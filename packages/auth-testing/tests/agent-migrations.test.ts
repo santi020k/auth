@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 
-import { generateAuthAgentMigrationStatements } from "@santi020k/auth-migrations";
+import { generateAuthAgentMigrationStatements } from "@santi020k/auth-migrations/agent";
 
 import { createAuthD1TestHarness } from "../src/index.js";
 

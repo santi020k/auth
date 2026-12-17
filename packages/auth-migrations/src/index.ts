@@ -1,23 +1,12 @@
-import { agentMigrations, requireAgentComponent } from "./agent.js";
+import { AUTH_AGENT_ACCESS_TABLES } from "./agent-sql.js";
+import {
+  type AuthMigrationOptions,
+  type AuthTableNames,
+  normalizeAuthTablePrefix,
+  resolveAuthTableNames,
+} from "./tables.js";
 
-const PREFIX_PATTERN = /^[a-z][a-z0-9_]{0,30}$/u;
-
-export interface AuthTableNames {
-  account: string;
-  passkey: string;
-  rateLimit: string;
-  session: string;
-  user: string;
-  verification: string;
-}
-
-export interface AuthMigrationOptions {
-  tablePrefix?: string;
-}
-
-export interface AuthAgentMigrationOptions extends AuthMigrationOptions {
-  component: keyof typeof agentMigrations;
-}
+export { type AuthMigrationOptions, type AuthTableNames, resolveAuthTableNames } from "./tables.js";
 
 export interface AuthSchemaCompatibilityOptions extends AuthMigrationOptions {
   /**
@@ -26,41 +15,6 @@ export interface AuthSchemaCompatibilityOptions extends AuthMigrationOptions {
    * creates or mutates a version table.
    */
   appliedVersion?: number;
-}
-
-/**
- * Tables the optional agent access in `@santi020k/auth-cloudflare` adds under the same prefix. Their
- * migrations stay app-owned and outside the versioned base schema; the compatibility check only stops
- * reporting them as unexpected.
- */
-export const AUTH_AGENT_ACCESS_TABLES = [
-  "oauthClient",
-  "oauthResource",
-  "oauthClientResource",
-  "oauthRefreshToken",
-  "oauthAccessToken",
-  "oauthConsent",
-  "oauthClientAssertion",
-  "agentGrantGeneration",
-  "agentActionApproval",
-] as const;
-
-export function normalizeAuthTablePrefix(value: string | undefined): string {
-  if (value === undefined || value === "") return "";
-  if (!PREFIX_PATTERN.test(value)) throw new Error("auth_table_prefix_invalid");
-  return `${value}_`;
-}
-
-export function resolveAuthTableNames(tablePrefix?: string): AuthTableNames {
-  const prefix = normalizeAuthTablePrefix(tablePrefix);
-  return {
-    account: `${prefix}account`,
-    passkey: `${prefix}passkey`,
-    rateLimit: `${prefix}rateLimit`,
-    session: `${prefix}session`,
-    user: `${prefix}user`,
-    verification: `${prefix}verification`,
-  };
 }
 
 function quote(identifier: string): string {
@@ -149,19 +103,6 @@ CREATE TABLE ${rateLimit} (
 `;
 }
 
-export const AUTH_D1_MIGRATION = createAuthD1Migration();
-
-/** Each item is a complete statement, including any trigger body with internal semicolons. */
-export function generateAuthAgentMigrationStatements(options: AuthAgentMigrationOptions): readonly string[] {
-  const prefix = normalizeAuthTablePrefix(options.tablePrefix);
-  return agentMigrations[requireAgentComponent(options.component)](prefix);
-}
-
-/** Returns one optional agent migration for the application to review and apply after the base schema. */
-export function generateAuthAgentMigration(options: AuthAgentMigrationOptions): string {
-  return generateAuthAgentMigrationStatements(options).join("\n\n") + "\n";
-}
-
 export interface AuthSchemaMigrationStep {
   readonly description: string;
   sql(options?: AuthMigrationOptions): string;
@@ -184,6 +125,13 @@ export const AUTH_SCHEMA_MIGRATIONS: readonly AuthSchemaMigrationStep[] = [
 
 export const AUTH_SCHEMA_VERSION = AUTH_SCHEMA_MIGRATIONS.length;
 
+export interface AuthSchemaUpgradeOptions extends AuthMigrationOptions {
+  /** The Auth base schema version already applied. Use 0 for a new database. */
+  fromVersion: number;
+  /** Default: the latest version, `AUTH_SCHEMA_VERSION`. */
+  toVersion?: number;
+}
+
 export interface AuthSchemaUpgradePlan {
   readonly fromVersion: number;
   readonly sql: string;
@@ -204,19 +152,16 @@ function requireSchemaVersion(value: number, code: string): number {
  * never inspects or mutates a real database; the caller applies the returned
  * SQL through its own app-owned migration process.
  */
-export function planAuthSchemaUpgrade(
-  fromVersion: number,
-  toVersion: number = AUTH_SCHEMA_VERSION,
-  options: AuthMigrationOptions = {},
-): AuthSchemaUpgradePlan {
-  const from = requireSchemaVersion(fromVersion, "auth_migration_from_version_invalid");
-  const to = requireSchemaVersion(toVersion, "auth_migration_to_version_invalid");
+export function planAuthSchemaUpgrade(options: AuthSchemaUpgradeOptions): AuthSchemaUpgradePlan {
+  const from = requireSchemaVersion(options.fromVersion, "auth_migration_from_version_invalid");
+  const to = requireSchemaVersion(options.toVersion ?? AUTH_SCHEMA_VERSION, "auth_migration_to_version_invalid");
   if (from > to) throw new Error("auth_migration_version_range_invalid");
 
+  const names = options.tablePrefix === undefined ? {} : { tablePrefix: options.tablePrefix };
   const steps = AUTH_SCHEMA_MIGRATIONS.filter((step) => step.version > from && step.version <= to);
   return {
     fromVersion: from,
-    sql: steps.map((step) => step.sql(options)).join("\n"),
+    sql: steps.map((step) => step.sql(names)).join("\n"),
     steps,
     toVersion: to,
   };
@@ -316,7 +261,10 @@ function checkCompleteSchema(
       status: "upgrade-required",
       appliedVersion,
       latestVersion: AUTH_SCHEMA_VERSION,
-      plan: planAuthSchemaUpgrade(appliedVersion, AUTH_SCHEMA_VERSION, options),
+      plan: planAuthSchemaUpgrade({
+        fromVersion: appliedVersion,
+        ...(options.tablePrefix === undefined ? {} : { tablePrefix: options.tablePrefix }),
+      }),
       tables,
     };
   }

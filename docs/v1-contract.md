@@ -65,6 +65,8 @@ owner policy.
 Proposed policy for [SECURITY.md](../SECURITY.md):
 
 - The latest minor release of the current major receives fixes.
+- Better Auth and its plugins stay pinned to exact versions. An upstream security fix ships as a patch release that
+  moves the pin, because applications cannot pick it up themselves.
 - After a new major, the previous major receives security fixes for six months.
 - Security reports are acknowledged within five business days.
 - The package release owner is named in SECURITY.md and approves each publication.

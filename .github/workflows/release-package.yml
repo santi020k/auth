@@ -12,18 +12,18 @@ on:
         type: boolean
         default: false
 
-permissions:
-  actions: read
-  contents: write
-  id-token: write
+# Nothing is granted by default. Each job asks for only what it needs: the verify job installs dependencies and runs
+# their code, so it never holds the npm OIDC token or a token that can push. The publish job holds those, installs
+# nothing, and publishes the exact tarballs the verify job packed.
+permissions: {}
 
 concurrency:
   group: auth-package-release
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Verify and publish
+  verify:
+    name: Verify and pack
     if: >-
       ${{
         (
@@ -32,18 +32,23 @@ jobs:
         ) ||
         (
           github.event.pull_request.merged == true &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
           startsWith(github.event.pull_request.head.ref, 'release/v')
         )
       }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment: production
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      checksum: ${{ steps.pack.outputs.checksum }}
     steps:
       - name: Check out merged main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          persist-credentials: true
+          persist-credentials: false
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.merge_commit_sha || github.sha }}
 
       - name: Set up pnpm
@@ -51,11 +56,10 @@ jobs:
         with:
           version: 12.6.0
 
-      - name: Set up Node.js and npm registry
+      - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.23.5
-          registry-url: https://registry.npmjs.org
 
       - run: pnpm install --frozen-lockfile
 
@@ -81,6 +85,62 @@ jobs:
         if: ${{ steps.ci.outputs.trusted == 'true' }}
         run: pnpm --filter './packages/*' run build && pnpm run check:release
 
+      - name: Pack every package for the publish job
+        id: pack
+        run: |
+          node scripts/release/publish.mjs --pack-only "$RUNNER_TEMP/release-tarballs"
+          tar -C "$RUNNER_TEMP" -cf "$RUNNER_TEMP/release-tarballs.tar" release-tarballs
+          echo "checksum=$(sha256sum "$RUNNER_TEMP/release-tarballs.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the packed tarballs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-tarballs
+          path: ${{ runner.temp }}/release-tarballs.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish and tag
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Check out merged main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.merge_commit_sha || github.sha }}
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.6.0
+
+      - name: Set up Node.js and npm registry
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.23.5
+          registry-url: https://registry.npmjs.org
+
+      - name: Download the packed tarballs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-tarballs
+          path: ${{ runner.temp }}/download
+
+      - name: Check and unpack the tarballs the verify job produced
+        env:
+          CHECKSUM: ${{ needs.verify.outputs.checksum }}
+        run: |
+          echo "$CHECKSUM  $RUNNER_TEMP/download/release-tarballs.tar" | sha256sum --check --strict
+          tar -C "$RUNNER_TEMP" -xf "$RUNNER_TEMP/download/release-tarballs.tar"
+
       - name: Load one-time npm bootstrap credential from Infisical
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.bootstrap_missing_packages }}
         uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
@@ -102,7 +162,7 @@ jobs:
               echo "::error::The Infisical NPM_BOOTSTRAP_TOKEN is required for initial publication."
               exit 1
             fi
-            node scripts/release/publish.mjs --bootstrap-missing
+            node scripts/release/publish.mjs --packed "$RUNNER_TEMP/release-tarballs" --bootstrap-missing
           else
-            node scripts/release/publish.mjs
+            node scripts/release/publish.mjs --packed "$RUNNER_TEMP/release-tarballs"
           fi

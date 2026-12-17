@@ -78,6 +78,9 @@ requested scopes. `callback` is a web callback's origin or a native app's privat
 `com.example.app:/oauth/callback`. Add `callbackSource`, not `callback`, to the page's CSP `form-action`. Forward the
 decision and signed query to `POST /api/auth/oauth2/consent` from the app origin, keep any `Set-Cookie` headers from
 that response, and follow the provider's callback. Treat dynamically registered client names as self-reported.
+`resolveConsent` sets `selfRegistered: true` for a client that registered without a signed-in user, which only
+`allowPublicRegistration` allows. Anyone can choose such a client's name and callback, so show a warning that the name
+is unverified and ask the user to check the callback before approving.
 
 Leave public client registration disabled for managed installations. After checking the administrator's permission
 and the request origin, use the server-only `registerClient(headers, options)` method to provision a public PKCE client

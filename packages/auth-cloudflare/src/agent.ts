@@ -44,6 +44,12 @@ export interface AuthAgentConsent {
    */
   callbackSource: string;
   scopes: readonly string[];
+  /**
+   * True when the client registered itself without a signed-in user, which only `allowPublicRegistration` permits.
+   * Anyone can pick such a client's name and callback, so a consent page should say the name is unverified and ask the
+   * user to check the callback before approving.
+   */
+  selfRegistered: boolean;
 }
 
 export interface AuthAgentAccess {
@@ -398,6 +404,7 @@ export function configureAgentAccess(
             clientName: client.name || clientId,
             ...describeCallback(new URL(redirectURI)),
             scopes: (params.get("scope") ?? "").split(" ").filter(Boolean),
+            selfRegistered: !client.userId && !client.referenceId,
           };
         },
         authorize: async (request, requiredScopes) => {

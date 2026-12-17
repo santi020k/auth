@@ -5,6 +5,14 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 
 export type AuthEmailLocale = "en" | "es";
 
+const LOCALES: readonly AuthEmailLocale[] = ["en", "es"];
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** An unsupported locale, for example one read from a request header, falls back to English instead of failing. */
+function resolveLocale(value: unknown): AuthEmailLocale {
+  return LOCALES.find((locale) => locale === value) ?? "en";
+}
+
 export interface LoginCodeEmailInput {
   appName: string;
   email: string;
@@ -38,15 +46,15 @@ interface ResendDeliveryOptions {
   timeoutMs?: number;
 }
 
-export interface ResendAuthEmailOptions extends ResendDeliveryOptions {
-  renderEmail?: AuthEmailRenderer;
+export interface ResendLoginCodeEmailOptions extends ResendDeliveryOptions {
+  renderEmail?: LoginCodeEmailRenderer;
 }
 
 export interface ResendMagicLinkEmailOptions extends ResendDeliveryOptions {
   renderEmail?: MagicLinkEmailRenderer;
 }
 
-export interface AuthEmailTemplateInput {
+export interface LoginCodeEmailTemplateInput {
   appName: string;
   email: string;
   expiresInMinutes: number;
@@ -54,7 +62,7 @@ export interface AuthEmailTemplateInput {
   otp: string;
 }
 
-export type AuthEmailRenderer = (input: LoginCodeEmailInput) => RenderedEmail;
+export type LoginCodeEmailRenderer = (input: LoginCodeEmailInput) => RenderedEmail;
 export type MagicLinkEmailRenderer = (input: MagicLinkEmailInput) => RenderedEmail;
 
 export interface AuthEmailDeliveryMetadata {
@@ -79,13 +87,13 @@ export interface AuthEmailDeliveryHooks {
   onFailed?: (failure: AuthEmailDeliveryFailure) => Promise<void> | void;
 }
 
-export interface AuthEmailTemplate {
-  html(input: AuthEmailTemplateInput): string;
-  subject(input: AuthEmailTemplateInput): string;
-  text(input: AuthEmailTemplateInput): string;
+export interface LoginCodeEmailTemplate {
+  html(input: LoginCodeEmailTemplateInput): string;
+  subject(input: LoginCodeEmailTemplateInput): string;
+  text(input: LoginCodeEmailTemplateInput): string;
 }
 
-export type AuthEmailTemplates = Partial<Record<AuthEmailLocale, AuthEmailTemplate>>;
+export type LoginCodeEmailTemplates = Partial<Record<AuthEmailLocale, LoginCodeEmailTemplate>>;
 
 function escapeHtml(value: string): string {
   return value
@@ -120,7 +128,7 @@ function positiveTimeout(value: number | undefined): number {
   return timeout;
 }
 
-function resolveTemplateInput(input: LoginCodeEmailInput): AuthEmailTemplateInput {
+function resolveTemplateInput(input: LoginCodeEmailInput): LoginCodeEmailTemplateInput {
   const appName = requiredText(input.appName, "auth_email_app_name_invalid");
   const email = normalizeEmail(input.email);
   if (!CODE_PATTERN.test(input.otp)) throw new Error("auth_email_code_invalid");
@@ -128,29 +136,30 @@ function resolveTemplateInput(input: LoginCodeEmailInput): AuthEmailTemplateInpu
     appName,
     email,
     expiresInMinutes: positiveExpiry(input.expiresInMinutes),
-    locale: input.locale ?? "en",
+    locale: resolveLocale(input.locale),
     otp: input.otp,
   };
 }
 
-const DEFAULT_TEMPLATES: Record<AuthEmailLocale, AuthEmailTemplate> = {
+const DEFAULT_TEMPLATES: Record<AuthEmailLocale, LoginCodeEmailTemplate> = {
   en: {
     html: ({ appName, expiresInMinutes, otp }) =>
       `<p>Your ${escapeHtml(appName)} verification code is:</p><p style="font-size:28px;font-weight:700;letter-spacing:.2em">${escapeHtml(otp)}</p><p>It expires in ${expiresInMinutes} minutes.</p>`,
-    subject: ({ appName, otp }) => `${otp} is your ${appName} code`,
+    // The subject never includes the code: lock screens, notifications and inbox lists show subjects.
+    subject: ({ appName }) => `Your ${appName} sign-in code`,
     text: ({ appName, expiresInMinutes, otp }) =>
       `Your ${appName} verification code is ${otp}. It expires in ${expiresInMinutes} minutes.`,
   },
   es: {
     html: ({ appName, expiresInMinutes, otp }) =>
       `<p>Tu código de verificación para ${escapeHtml(appName)} es:</p><p style="font-size:28px;font-weight:700;letter-spacing:.2em">${escapeHtml(otp)}</p><p>Vence en ${expiresInMinutes} minutos.</p>`,
-    subject: ({ appName, otp }) => `${otp} es tu código de ${appName}`,
+    subject: ({ appName }) => `Tu código de ${appName}`,
     text: ({ appName, expiresInMinutes, otp }) =>
       `Tu código de verificación para ${appName} es ${otp}. Vence en ${expiresInMinutes} minutos.`,
   },
 };
 
-export function createLoginCodeEmailRenderer(templates: AuthEmailTemplates = {}): AuthEmailRenderer {
+export function createLoginCodeEmailRenderer(templates: LoginCodeEmailTemplates = {}): LoginCodeEmailRenderer {
   return (input) => {
     const resolved = resolveTemplateInput(input);
     const template = templates[resolved.locale] ?? DEFAULT_TEMPLATES[resolved.locale];
@@ -169,8 +178,8 @@ export function renderLoginCodeEmail(input: LoginCodeEmailInput): RenderedEmail 
 
 function resolveMagicLinkURL(value: string): string {
   const url = URL.canParse(value) ? new URL(value) : null;
-  const local = url !== null && ["127.0.0.1", "localhost"].includes(url.hostname);
-  if (!url || (url.protocol !== "https:" && !(local && url.protocol === "http:"))) {
+  const local = url !== null && LOCAL_HOSTS.has(url.hostname);
+  if (!url || url.username || url.password || (url.protocol !== "https:" && !(local && url.protocol === "http:"))) {
     throw new Error("auth_email_magic_link_invalid");
   }
   return url.href;
@@ -198,7 +207,7 @@ export function renderMagicLinkEmail(input: MagicLinkEmailInput): RenderedEmail 
   const appName = requiredText(input.appName, "auth_email_app_name_invalid");
   const to = normalizeEmail(input.email);
   const url = resolveMagicLinkURL(input.url);
-  const copy = MAGIC_LINK_COPY[input.locale ?? "en"];
+  const copy = MAGIC_LINK_COPY[resolveLocale(input.locale)];
   const subject = copy.subject(appName);
   const notes = [copy.expires(positiveExpiry(input.expiresInMinutes)), copy.ignore];
   return {
@@ -278,7 +287,7 @@ function createResendSender<T extends { locale?: AuthEmailLocale }>(
   return async (input: T): Promise<AuthEmailDeliveryReceipt> => {
     const email = renderer(input);
     const metadata: AuthEmailDeliveryMetadata = {
-      locale: input.locale ?? "en",
+      locale: resolveLocale(input.locale),
       provider: "resend",
       recipient: normalizeEmail(email.to),
     };
@@ -299,7 +308,7 @@ function createResendSender<T extends { locale?: AuthEmailLocale }>(
   };
 }
 
-export function createResendAuthEmailSender(options: ResendAuthEmailOptions) {
+export function createResendLoginCodeSender(options: ResendLoginCodeEmailOptions) {
   return createResendSender<LoginCodeEmailInput>(options, options.renderEmail ?? renderLoginCodeEmail);
 }
 
@@ -323,7 +332,7 @@ export interface DevelopmentAuthEmailMailboxOptions {
   enabled: boolean;
   hooks?: AuthEmailDeliveryHooks;
   origin: string;
-  renderEmail?: AuthEmailRenderer;
+  renderEmail?: LoginCodeEmailRenderer;
 }
 
 function assertLocalDevelopmentOrigin(value: string): void {
@@ -333,9 +342,10 @@ function assertLocalDevelopmentOrigin(value: string): void {
   } catch {
     throw new Error("auth_email_dev_mailbox_origin_invalid");
   }
-  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
   if (
-    !local ||
+    !LOCAL_HOSTS.has(url.hostname) ||
+    url.username ||
+    url.password ||
     (url.protocol !== "http:" && url.protocol !== "https:") ||
     url.pathname !== "/" ||
     url.search ||
@@ -355,7 +365,7 @@ export function createDevelopmentAuthEmailMailbox(
   const stored: DevelopmentAuthEmail[] = [];
   async function store(email: RenderedEmail, locale: AuthEmailLocale | undefined): Promise<AuthEmailDeliveryReceipt> {
     const metadata: AuthEmailDeliveryMetadata = {
-      locale: locale ?? "en",
+      locale: resolveLocale(locale),
       provider: "development-mailbox",
       recipient: normalizeEmail(email.to),
     };

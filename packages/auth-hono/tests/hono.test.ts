@@ -62,12 +62,66 @@ void describe("Hono authentication adapters", () => {
     );
     app.get("/private", (context) => context.json({ ok: true }));
 
-    assert.equal((await app.request("https://example.com/private")).status, 401);
+    const unauthorized = await app.request("https://example.com/private");
+    assert.equal(unauthorized.status, 401);
+    assert.equal(unauthorized.headers.get("Cache-Control"), "no-store");
+    assert.deepEqual(await unauthorized.json(), {
+      code: "authentication_required",
+      message: "authentication_required",
+    });
     assert.equal(
       (await app.request("https://example.com/private", { headers: { Cookie: "session=valid" } })).status,
       200,
     );
     assert.deepEqual(seen, ["owner@example.com"]);
+  });
+
+  void it("refuses state-changing requests from origins the consumer did not list", async () => {
+    let resolved = 0;
+    const app = new Hono();
+    const createAuth = (context: { req: { raw: Request } }) => {
+      resolved += 1;
+      return authFor(context.req.raw);
+    };
+    app.use("/private", createRequireHonoAuth({ allowedOrigins: ["https://app.example.com"], createAuth }));
+    app.use(
+      "/sensitive",
+      createRequireRecentHonoAuth({
+        allowedOrigins: ["https://app.example.com/"],
+        createAuth: () => ({
+          handler: () => Promise.resolve(new Response()),
+          resolveSession: () => Promise.resolve({ ...identity, authenticatedAt: new Date().toISOString() }),
+        }),
+        maxAgeSeconds: 900,
+      }),
+    );
+    app.on(["GET", "POST"], "/private", (context) => context.json({ ok: true }));
+    app.post("/sensitive", (context) => context.json({ ok: true }));
+    const request = (path: string, method: string, origin?: string) =>
+      app.request(`https://api.example.com${path}`, {
+        headers: { Cookie: "session=valid", ...(origin ? { Origin: origin } : {}) },
+        method,
+      });
+
+    const foreign = await request("/private", "POST", "https://evil.example.com");
+    assert.equal(foreign.status, 403);
+    assert.equal(foreign.headers.get("Cache-Control"), "no-store");
+    assert.deepEqual(await foreign.json(), {
+      code: "request_origin_not_allowed",
+      message: "request_origin_not_allowed",
+    });
+    assert.equal(resolved, 0);
+    assert.equal((await request("/private", "POST", "https://app.example.com")).status, 200);
+    assert.equal((await request("/private", "POST")).status, 200);
+    assert.equal((await request("/private", "GET", "https://evil.example.com")).status, 200);
+    assert.equal((await request("/sensitive", "POST", "https://evil.example.com")).status, 403);
+    assert.equal((await request("/sensitive", "POST", "https://app.example.com")).status, 200);
+
+    assert.throws(
+      () => createRequireHonoAuth({ allowedOrigins: [], createAuth }),
+      /auth_hono_request_origins_required/u,
+    );
+    assert.throws(() => createRequireHonoAuth({ allowedOrigins: ["*"], createAuth }), /auth_hono_cors_origin_invalid/u);
   });
 
   void it("requires recent authentication for consumer-defined sensitive routes", async () => {
@@ -91,7 +145,13 @@ void describe("Hono authentication adapters", () => {
     );
     app.get("/sensitive", (context) => context.json({ ok: true }));
 
-    assert.equal((await app.request("https://example.com/sensitive")).status, 403);
+    const stale = await app.request("https://example.com/sensitive");
+    assert.equal(stale.status, 403);
+    assert.equal(stale.headers.get("Cache-Control"), "no-store");
+    assert.deepEqual(await stale.json(), {
+      code: "recent_authentication_required",
+      message: "recent_authentication_required",
+    });
     assert.equal(
       (await app.request("https://example.com/sensitive", { headers: { "X-Session-Age": "fresh" } })).status,
       200,
@@ -104,7 +164,13 @@ void describe("Hono authentication adapters", () => {
     const now = Date.parse("2026-09-25T00:00:00Z");
     const created = await createMachineCredential({
       credentialId: "reporter",
-      entropySource: (length) => new Uint8Array(length).fill(3),
+      crypto: {
+        getRandomValues: <T extends ArrayBufferView | null>(array: T): T => {
+          if (array instanceof Uint8Array) array.fill(3);
+          return array;
+        },
+        subtle: crypto.subtle,
+      },
       expiresAt: "2027-01-01T00:00:00Z",
       name: "Reporter",
       now,
@@ -132,7 +198,10 @@ void describe("Hono authentication adapters", () => {
     });
     assert.equal(browserOnly.status, 401);
     assert.equal(browserOnly.headers.get("Cache-Control"), "no-store");
-    assert.deepEqual(await browserOnly.json(), { error: "machine_authentication_required" });
+    assert.deepEqual(await browserOnly.json(), {
+      code: "machine_authentication_required",
+      message: "machine_authentication_required",
+    });
 
     const authorized = await app.request("https://example.com/machine", {
       headers: { Authorization: `Bearer ${created.token}` },
@@ -155,11 +224,11 @@ void describe("Hono authentication adapters", () => {
     app.use(
       "/admin",
       createRequireHonoMachineAuth({
-        insufficientScopeBody: (reason, principal) => ({ error: "scope_missing", reason, subject: principal.subject }),
+        insufficientScopeBody: (reason, principal) => ({ code: "scope_missing", reason, subject: principal.subject }),
         now: () => now,
         requiredScopes: ["reports:write"],
         resolveCredential: () => created.record,
-        unauthorizedBody: (reason) => ({ error: "credential_missing", reason }),
+        unauthorizedBody: (reason) => ({ code: "credential_missing", reason }),
       }),
     );
     app.get("/admin", (context) => context.json({ ok: true }));
@@ -168,7 +237,7 @@ void describe("Hono authentication adapters", () => {
     assert.equal(unauthorized.status, 401);
     assert.equal(unauthorized.headers.get("Cache-Control"), "no-store");
     assert.deepEqual(await unauthorized.json(), {
-      error: "credential_missing",
+      code: "credential_missing",
       reason: "machine_authentication_required",
     });
 
@@ -179,7 +248,7 @@ void describe("Hono authentication adapters", () => {
     assert.equal(forbidden.headers.get("Cache-Control"), "no-store");
     const forbiddenBody: unknown = await forbidden.json();
     assert.deepEqual(forbiddenBody, {
-      error: "scope_missing",
+      code: "scope_missing",
       reason: "machine_scope_required",
       subject: "machine:reporter",
     });
@@ -187,7 +256,7 @@ void describe("Hono authentication adapters", () => {
   });
 
   void it("falls back to a safe body when custom machine error serialization fails", async () => {
-    const unsafeBody = Object.defineProperty({ error: "custom" }, "unsafe", {
+    const unsafeBody = Object.defineProperty({ code: "custom" }, "unsafe", {
       enumerable: true,
       get() {
         throw new Error("serialization failed");
@@ -206,7 +275,10 @@ void describe("Hono authentication adapters", () => {
     const response = await app.request("https://example.com/machine");
     assert.equal(response.status, 401);
     assert.equal(response.headers.get("Cache-Control"), "no-store");
-    assert.deepEqual(await response.json(), { error: "machine_authentication_required" });
+    assert.deepEqual(await response.json(), {
+      code: "machine_authentication_required",
+      message: "machine_authentication_required",
+    });
   });
 
   void it("falls back to a protected response when a machine body mapper throws", async () => {
@@ -225,7 +297,10 @@ void describe("Hono authentication adapters", () => {
     const response = await app.request("https://example.com/machine");
     assert.equal(response.status, 401);
     assert.equal(response.headers.get("Cache-Control"), "no-store");
-    assert.deepEqual(await response.json(), { error: "machine_authentication_required" });
+    assert.deepEqual(await response.json(), {
+      code: "machine_authentication_required",
+      message: "machine_authentication_required",
+    });
   });
 
   void it("rejects missing, duplicate, or malformed machine scope configuration", () => {
@@ -308,11 +383,20 @@ void describe("Hono authentication adapters", () => {
         Origin: "https://app.example.com",
       },
     ]) {
-      assert.equal(
-        (await app.request("https://api.example.com/api/auth/sign-in", { headers, method: "OPTIONS" })).status,
-        403,
-      );
+      const rejected = await app.request("https://api.example.com/api/auth/sign-in", { headers, method: "OPTIONS" });
+      assert.equal(rejected.status, 403);
+      assert.equal(rejected.headers.get("Cache-Control"), "no-store");
+      const body: unknown = await rejected.json();
+      assert.ok(typeof body === "object" && body !== null && "code" in body && "message" in body);
     }
+    const foreign = await app.request("https://api.example.com/api/auth/sign-in", {
+      headers: { Origin: "https://evil.example.com" },
+      method: "POST",
+    });
+    assert.deepEqual(await foreign.json(), {
+      code: "request_origin_not_allowed",
+      message: "request_origin_not_allowed",
+    });
   });
 
   void it("rejects wildcard, insecure remote, and non-origin configuration", () => {

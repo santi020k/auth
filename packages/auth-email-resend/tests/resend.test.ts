@@ -5,7 +5,7 @@ import {
   AuthEmailDeliveryError,
   createDevelopmentAuthEmailMailbox,
   createLoginCodeEmailRenderer,
-  createResendAuthEmailSender,
+  createResendLoginCodeSender,
   createResendMagicLinkSender,
   renderLoginCodeEmail,
   renderMagicLinkEmail,
@@ -25,11 +25,37 @@ void describe("Resend authentication email", () => {
       otp: "654321",
     });
     assert.match(spanish.text, /Vence en 10 minutos/u);
+    assert.equal(spanish.subject, "Tu código de Observatory");
+    assert.doesNotMatch(spanish.subject, /654321/u);
+  });
+
+  void it("falls back to English for an unsupported locale instead of failing", () => {
+    // Untyped input, such as a language read from a request header, can carry any value.
+    const locale = "fr" as unknown as "en";
+    const code = renderLoginCodeEmail({ appName: "Example", email: "owner@example.com", locale, otp: "123456" });
+    assert.equal(code.subject, "Your Example sign-in code");
+    const link = renderMagicLinkEmail({
+      appName: "Example",
+      email: "owner@example.com",
+      locale,
+      url: "https://example.com/sign-in/link#token=abc",
+    });
+    assert.equal(link.subject, "Sign in to Example");
+  });
+
+  void it("accepts sign-in links only over HTTPS, or HTTP on a local host, without credentials", () => {
+    const render = (url: string) =>
+      renderMagicLinkEmail({ appName: "Example", email: "owner@example.com", url }).text.includes(url);
+    assert.ok(render("http://[::1]:8787/sign-in/link#token=abc"));
+    assert.ok(render("http://localhost:8787/sign-in/link#token=abc"));
+    for (const url of ["http://example.com/link#token=abc", "https://user:pass@example.com/link#token=abc"]) {
+      assert.throws(() => render(url), /auth_email_magic_link_invalid/u);
+    }
   });
 
   void it("sends only the expected Resend fields", async () => {
     const requests: Request[] = [];
-    const sender = createResendAuthEmailSender({
+    const sender = createResendLoginCodeSender({
       apiKey: "secret-api-key",
       fetch: (input, init) => {
         requests.push(new Request(input, init));
@@ -55,14 +81,14 @@ void describe("Resend authentication email", () => {
     assert.deepEqual(body, {
       from: "Example <login@example.com>",
       html: '<p>Your Example verification code is:</p><p style="font-size:28px;font-weight:700;letter-spacing:.2em">123456</p><p>It expires in 10 minutes.</p>',
-      subject: "123456 is your Example code",
+      subject: "Your Example sign-in code",
       text: "Your Example verification code is 123456. It expires in 10 minutes.",
       to: ["owner@example.com"],
     });
   });
 
   void it("returns a stable redacted provider error", async () => {
-    const sender = createResendAuthEmailSender({
+    const sender = createResendLoginCodeSender({
       apiKey: "secret-api-key",
       fetch: () =>
         Promise.resolve(
@@ -81,7 +107,7 @@ void describe("Resend authentication email", () => {
   });
 
   void it("aborts an unresponsive Resend request instead of hanging indefinitely", async () => {
-    const sender = createResendAuthEmailSender({
+    const sender = createResendLoginCodeSender({
       apiKey: "secret-api-key",
       fetch: (_input, init) =>
         // A real hung connection keeps the event loop alive on its own; this stand-in timer
@@ -105,7 +131,7 @@ void describe("Resend authentication email", () => {
 
   void it("rejects a non-positive timeout before any request is sent", () => {
     assert.throws(
-      () => createResendAuthEmailSender({ apiKey: "secret-api-key", from: "login@example.com", timeoutMs: 0 }),
+      () => createResendLoginCodeSender({ apiKey: "secret-api-key", from: "login@example.com", timeoutMs: 0 }),
       /auth_email_timeout_invalid/u,
     );
   });
@@ -147,7 +173,7 @@ void describe("Resend authentication email", () => {
 
   void it("emits redacted delivery hooks without allowing hook errors to block delivery", async () => {
     const events: string[] = [];
-    const sender = createResendAuthEmailSender({
+    const sender = createResendLoginCodeSender({
       apiKey: "secret-api-key",
       fetch: () => Promise.resolve(Response.json({ id: "email_123" }, { status: 202 })),
       from: "login@example.com",

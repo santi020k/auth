@@ -11,7 +11,6 @@
 
 <p align="center">
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-13967e?style=flat-square" alt="License: MIT"></a>
-  <a href="package.json"><img src="https://img.shields.io/badge/workspace-Private-246548?style=flat-square" alt="Workspace: Private"></a>
 </p>
 
 <p align="center">
@@ -28,7 +27,7 @@ code and HTTP status; response bodies, API keys, and authorization headers are n
 ## Usage
 
 ```ts
-const sendLoginCode = createResendAuthEmailSender({
+const sendLoginCode = createResendLoginCodeSender({
   apiKey: env.RESEND_API_KEY,
   from: env.MAIL_FROM,
 });
@@ -38,8 +37,10 @@ const receipt = await sendLoginCode({ appName: "Example", email, otp });
 ```
 
 Consumers still own secret injection, sender-domain configuration, and locale selection. `renderEmail` or
-`createLoginCodeEmailRenderer()` can customize copy and markup. `onAttempt`, `onDelivered`, and `onFailed` hooks receive
-redacted metadata (never the code or provider response body); hook failures do not change delivery behavior.
+`createLoginCodeEmailRenderer()` can customize copy and markup. An unsupported `locale` falls back to English. The
+default subjects never include the code, because lock screens and inbox lists show subjects. `onAttempt`,
+`onDelivered`, and `onFailed` hooks receive the recipient address, locale and provider identifiers, never the code, the
+link or the provider response body; hook failures do not change delivery behavior.
 
 The Resend request aborts after `timeoutMs` (default 10000) instead of hanging on an unresponsive provider, surfacing
 the same redacted `AuthEmailDeliveryError` an HTTP failure would so `onFailed` and consumer retry policy still run.

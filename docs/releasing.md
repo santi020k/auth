@@ -96,11 +96,23 @@ whole gate; an unfinished, failed, missing, or unreadable CI result, and every b
 `pnpm verify` in the release job. CI and the release start together on a merge, so the first run normally still
 validates itself; recovery reruns of an already validated commit reuse the CI result.
 
-The workflow then runs `node scripts/release/publish.mjs`, which:
+The workflow runs in two jobs so that third-party code never runs next to publishing credentials:
+
+- **Verify and pack** has read-only permissions and a checkout that keeps no token. It installs dependencies, runs the
+  gate above, then runs `node scripts/release/publish.mjs --pack-only <dir>`, which validates the metadata, packs every
+  package, checks each tarball's files and resolved dependency ranges, and writes a `packed.json` list. The job uploads
+  the tarballs as one artifact and passes its SHA-256 checksum to the next job.
+- **Publish and tag** is the only job that runs in the `production` environment with `id-token: write` and
+  `contents: write`. It installs nothing. It downloads the artifact, checks the checksum, and runs
+  `node scripts/release/publish.mjs --packed <dir>`, which publishes those exact tarballs.
+
+A merged pull request starts a release only when its branch is `release/v*` in this repository, never in a fork.
+
+`publish.mjs --packed` then:
 
 1. Re-validates every package's metadata and refuses to continue if any package is still private or the fixed group
    has drifted.
-2. Builds the full publish plan for every package — pack it, compute its tarball integrity, and compare against the
+2. Builds the full publish plan for every package — compute its packed tarball's integrity and compare against the
    npm registry — **before publishing anything**. If any package hasn't completed its Actions-only bootstrap yet, an
    already-published version's integrity doesn't match the commit being released, or registry state cannot be read
    reliably, the whole run fails before a single package is published.

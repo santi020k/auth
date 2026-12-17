@@ -32,6 +32,34 @@ Exhaustive security event handlers must accept `email_otp_request_throttled` and
 browser or native app is unchanged. Alert on a rising count to catch users who resend too quickly, or a limit that is
 too low for a shared network. See [Resending a code](../packages/auth-cloudflare/README.md#resending-a-code).
 
+### Security hardening
+
+These changes close gaps found in the v1 security review. None needs a migration; they reuse the existing `rateLimit`,
+`passkey`, `account` and `session` tables.
+
+- **Per-address limits:** one address now receives at most five codes or email links per hour, and at most ten
+  email-code sign-ins are checked for it per hour. They stop guessing spread across many IP addresses. Tune them with
+  `emailAddressRateLimit` and `emailOtpAttemptLimit`. Raise both in test suites that sign one address in many times.
+  Exhaustive event handlers must accept `email_otp_verification_throttled`, which carries the address.
+- **Recent sign-in for passkeys:** adding a passkey or unlinking a provider now needs a sign-in within the last
+  15 minutes instead of 24 hours. Set `sessionFreshAge` (seconds) to change it. Older sessions get
+  `403 SESSION_NOT_FRESH`; `@santi020k/auth-client` reports it as `recent_authentication_required`. Show a message that
+  asks the user to sign in again, then retry.
+- **Passkey events:** handle the new `passkey_registered` and `passkey_removed` events. Tell the user when a passkey is
+  added, because a passkey outlives every session.
+- **Emergency lockout:** `emergencyLockout(userId)` now also deletes the user's passkeys and linked provider accounts,
+  so only a new email sign-in gets back in. Its return value is still the number of revoked sessions, and the
+  `emergency_lockout` event gains `removedPasskeys` and `removedProviderAccounts`. If your recovery process relied on
+  passkeys surviving a lockout, change it before upgrading.
+- **IPv6 networks:** the 20-per-minute pre-authentication limit now counts IPv6 clients per /64 network. Clients that
+  share one /64 share the limit.
+- **Request size:** authentication requests with a body over 64 KiB now get `413 request_body_too_large`.
+- **Hono:** pass `allowedOrigins` to `createRequireHonoAuth` and `createRequireRecentHonoAuth` to refuse
+  state-changing requests from other origins, including sibling subdomains that `SameSite=Lax` cookies still reach.
+  It is off until you set it.
+- **Agent consent (preview):** `resolveConsent` returns `selfRegistered`. When it is `true`, the client registered
+  itself through `allowPublicRegistration`, so warn on the consent page that its name is unverified.
+
 ## 0.8 to 0.9
 
 The base schema stays at version 1. Existing sign-in and machine credential integrations need no schema migration
