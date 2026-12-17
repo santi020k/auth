@@ -18,7 +18,17 @@ const sections = [
 const capabilities = [
   ["Owner and team sign-in", "Core", "Verify email delivery and browser passkeys on the application’s own origin."],
   ["Unattended jobs", "Core", "Issue scoped machine credentials with an expiry and store only their digests."],
-  ["Native sign-in", "Opt-in", "Enable email codes for React Native or Expo. Keep passkeys in the browser."],
+  ["Email links", "Opt-in", "Add a confirmation page, turn off click tracking, and test common mail clients."],
+  [
+    "Social and OpenID Connect",
+    "Opt-in",
+    "Register the callback URL and confirm the provider reports verified email addresses.",
+  ],
+  [
+    "Native sign-in",
+    "Opt-in",
+    "Enable email codes or provider ID tokens for React Native or Expo. Keep passkeys in the browser.",
+  ],
   [
     "MCP agent access",
     "Preview",
@@ -107,7 +117,11 @@ const maintenanceExample = [
 ] as const;
 
 const packages = [
-  ["auth-cloudflare", "Server policy", "Email codes, passkeys, sessions, origin enforcement, and D1-backed limits."],
+  [
+    "auth-cloudflare",
+    "Server policy",
+    "Email codes and links, passkeys, social and OIDC providers, sessions, and D1-backed limits.",
+  ],
   ["auth-client", "Browser client", "Typed email, passkey, session, OAuth, and sign-out helpers."],
   ["auth-hono", "HTTP adapter", "Hono routing, exact credentialed CORS, and recent-authentication middleware."],
   ["auth-machine", "Automation", "Expiring, scoped bearer credentials stored only as token digests."],

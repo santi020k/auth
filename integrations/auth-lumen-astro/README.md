@@ -16,6 +16,10 @@ For a pilot in a sibling repository, run `pnpm install` and `pnpm --filter @sant
 
 The defaults use the current origin, the `/api/auth` endpoint, and `/` after success. For a separate API origin, pass a trusted configuration value such as `baseURL="https://api.example.com"` and optionally `basePath="/auth/v2"`. The destination must be a same-origin path. The component needs JavaScript and runs in the browser without a client directive.
 
+To add provider buttons, pass the entries the server configures, such as
+`providers={[{ id: "google", label: "Google" }]}`. A failed sign-in returns to the form with a message. See
+[Sign-in methods](../../packages/auth-cloudflare/README.md#sign-in-methods) for the server setup.
+
 This first version supports email-code requests on endpoints without a CAPTCHA requirement. Each consuming application configures its own delivery, authorized identities, cookies, passkeys, recovery and post-login access checks.
 
 The browser stores the session in an HttpOnly cookie. See [Use the session](https://auth.santi020k.com/quickstart#sessions) for restoring identity after reload, calling a protected API, handling expiry, and signing out on one or more devices.

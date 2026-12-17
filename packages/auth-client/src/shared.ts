@@ -22,6 +22,22 @@ export interface AuthClientErrorDiagnostic {
 export type AuthClientResult<T> =
   { data: T; error: null; ok: true } | { data: null; error: AuthClientFailure; ok: false };
 
+/** An ID token the provider's own SDK issued to this application, such as Google One Tap or Sign in with Apple. */
+export interface AuthProviderIdToken {
+  accessToken?: string;
+  /** The nonce the application passed to the SDK. Use a new random value for each sign-in. */
+  nonce?: string;
+  token: string;
+}
+
+const PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{1,63}$/u;
+
+export function normalizeSocialProvider(provider: string): string {
+  const normalizedProvider = provider.trim();
+  if (!PROVIDER_ID_PATTERN.test(normalizedProvider)) throw new Error("auth_social_provider_invalid");
+  return normalizedProvider;
+}
+
 /** Return successful data or throw the displayable message for a shared UI error handler. */
 export function unwrapAuthResult<T>(result: AuthClientResult<T>): T {
   if (!result.ok) throw new Error(result.error.message);

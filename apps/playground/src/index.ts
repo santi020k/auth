@@ -31,13 +31,33 @@ function isLocalRequest(request: Request): boolean {
   return hostname === "127.0.0.1" || hostname === "localhost";
 }
 
-app.get("/api/dev/latest-code", async (context) => {
+async function readMailbox(context: Context<{ Bindings: Bindings }>, id: "latest" | "latest-link"): Promise<Response> {
   if (context.env.ALLOW_LOCAL_CODE !== "true" || !isLocalRequest(context.req.raw)) return context.notFound();
   const row = await context.env.AUTH_DB.prepare("SELECT email, otp, createdAt FROM playground_mailbox WHERE id = ?")
-    .bind("latest")
+    .bind(id)
     .first<MailboxRow>();
   return context.json(row, 200, { "Cache-Control": "no-store" });
-});
+}
+
+async function writeMailbox(
+  context: Context<{ Bindings: Bindings }>,
+  id: "latest" | "latest-link",
+  email: string,
+  secret: string,
+): Promise<void> {
+  if (context.env.ALLOW_LOCAL_CODE !== "true" || !isLocalRequest(context.req.raw)) {
+    throw new Error("playground_email_delivery_not_configured");
+  }
+  await context.env.AUTH_DB.prepare(
+    `INSERT INTO playground_mailbox (id, email, otp, createdAt) VALUES (?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET email = excluded.email, otp = excluded.otp, createdAt = excluded.createdAt`,
+  )
+    .bind(id, normalizeOwnerEmail(email), secret, Date.now())
+    .run();
+}
+
+app.get("/api/dev/latest-code", (context) => readMailbox(context, "latest"));
+app.get("/api/dev/latest-link", (context) => readMailbox(context, "latest-link"));
 
 app.post("/api/dev/revoke-owner", async (context) => {
   if (context.env.ALLOW_LOCAL_CODE !== "true" || !isLocalRequest(context.req.raw)) return context.notFound();
@@ -94,18 +114,12 @@ function createPlaygroundAuth(context: Context<{ Bindings: Bindings }>): MultiUs
     browserOrigin: context.env.APPLICATION_ORIGIN,
     cookiePrefix: "santi-auth-playground",
     database: context.env.AUTH_DB,
-    secret: context.env.AUTH_SECRET,
-    sendVerificationOTP: async ({ email, otp }) => {
-      if (context.env.ALLOW_LOCAL_CODE !== "true" || !isLocalRequest(context.req.raw)) {
-        throw new Error("playground_email_delivery_not_configured");
-      }
-      await context.env.AUTH_DB.prepare(
-        `INSERT INTO playground_mailbox (id, email, otp, createdAt) VALUES (?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET email = excluded.email, otp = excluded.otp, createdAt = excluded.createdAt`,
-      )
-        .bind("latest", normalizeOwnerEmail(email), otp, Date.now())
-        .run();
+    magicLink: {
+      confirmationPath: "/sign-in/link",
+      sendMagicLink: ({ email, url }) => writeMailbox(context, "latest-link", email, url),
     },
+    secret: context.env.AUTH_SECRET,
+    sendVerificationOTP: ({ email, otp }) => writeMailbox(context, "latest", email, otp),
     waitUntil: (task) => {
       context.executionCtx.waitUntil(task);
     },

@@ -54,6 +54,14 @@ const page = authSite.page({
             <button type="submit">Verify code</button>
           </div>
         </form>
+        <div class="link-row">
+          <button id="request-link" class="secondary" type="button">
+            Generate sign-in link
+          </button>
+          <a id="local-link" href="/sign-in/link" hidden>
+            Open the sign-in link
+          </a>
+        </div>
       </section>
 
       <section class="panel inspector" aria-labelledby="state-heading">
@@ -197,8 +205,16 @@ const page = authSite.page({
     font-weight: 700;
   }
 
-  form + form {
+  form + form,
+  .link-row {
     margin-top: 1rem;
+  }
+
+  .link-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 1rem;
   }
 
   .field-row,

@@ -6,6 +6,7 @@ import {
   createSantiAuthHelpers,
   normalizeAuthClientError,
   resolveAuthClientOptions,
+  takeMagicLinkToken,
   unwrapAuthResult,
 } from "../src/index.js";
 
@@ -315,6 +316,98 @@ void describe("auth browser client", () => {
       assert.equal(invalidProvider.error.code, "auth_request_failed");
     } finally {
       globalThis.fetch = originalFetch;
+    }
+  });
+
+  void it("uses links, provider tokens, and linked accounts without exposing provider credentials", async () => {
+    const originalFetch = globalThis.fetch;
+    const requests: { body: unknown; captcha: string | null; method: string; path: string }[] = [];
+    globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const text = await request.text();
+      const path = new URL(request.url).pathname.replace("/api/auth", "");
+      requests.push({
+        body: text ? JSON.parse(text) : null,
+        captcha: request.headers.get("x-captcha-response"),
+        method: request.method,
+        path,
+      });
+      if (path === "/list-accounts") {
+        return Response.json([
+          {
+            accessToken: "hidden",
+            accountId: "subject",
+            createdAt: "2026-12-01T00:00:00.000Z",
+            id: "a1",
+            providerId: "acme",
+          },
+        ]);
+      }
+      if (path === "/magic-link/verify" && text.includes("used")) {
+        return Response.json({ code: "INVALID_MAGIC_LINK", message: "Expired" }, { status: 400 });
+      }
+      return Response.json({ success: true });
+    };
+    try {
+      const helpers = createSantiAuthHelpers({ baseURL: "https://example.com" });
+      assert.equal((await helpers.requestMagicLink("owner@example.com", { captchaResponse: "turnstile" })).ok, true);
+      assert.equal((await helpers.signInWithMagicLink("fresh")).ok, true);
+      const used = await helpers.signInWithMagicLink("used");
+      assert.equal(used.error?.code, "invalid_magic_link");
+      assert.equal((await helpers.signInWithIdToken("google", { nonce: "n", token: "jwt" })).ok, true);
+      assert.equal((await helpers.signInWithIdToken("Not Valid", { token: "jwt" })).ok, false);
+      const accounts = await helpers.listAccounts();
+      assert.deepEqual(accounts.data, [{ createdAt: "2026-12-01T00:00:00.000Z", id: "a1", providerId: "acme" }]);
+      assert.equal((await helpers.unlinkAccount("a1")).ok, true);
+      const post = { captcha: null, method: "POST" };
+      assert.deepEqual(requests, [
+        { body: { email: "owner@example.com" }, captcha: "turnstile", method: "POST", path: "/sign-in/magic-link" },
+        { ...post, body: { token: "fresh" }, path: "/magic-link/verify" },
+        { ...post, body: { token: "used" }, path: "/magic-link/verify" },
+        { ...post, body: { idToken: { nonce: "n", token: "jwt" }, provider: "google" }, path: "/sign-in/social" },
+        { body: null, captcha: null, method: "GET", path: "/list-accounts" },
+        { ...post, body: { accountId: "a1" }, path: "/unlink-account" },
+      ]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  void it("takes a link token out of the address bar and resolves return paths on the page origin", async () => {
+    const originalFetch = globalThis.fetch;
+    let address = "";
+    let body: unknown;
+    const location = {
+      hash: "#token=linkToken",
+      href: "https://app.example.com/sign-in/link",
+      origin: "https://app.example.com",
+      pathname: "/sign-in/link",
+      search: "?lang=es",
+    };
+    const history = {
+      replaceState: (_state: unknown, _title: string, url: string) => {
+        address = url;
+      },
+      state: null,
+    };
+    Object.defineProperty(globalThis, "window", { configurable: true, value: { history, location } });
+    globalThis.fetch = async (input, init) => {
+      body = await new Request(input, init).json();
+      return Response.json({ redirect: false, url: "https://idp.example.com/authorize" });
+    };
+    try {
+      assert.equal(takeMagicLinkToken(), "linkToken");
+      assert.equal(address, "/sign-in/link?lang=es");
+      const helpers = createSantiAuthHelpers({ baseURL: "https://api.example.com" });
+      await helpers.signInWithSocial("acme", { callbackURL: "/dashboard", disableRedirect: true });
+      assert.deepEqual(body, {
+        callbackURL: "https://app.example.com/dashboard",
+        disableRedirect: true,
+        provider: "acme",
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+      Reflect.deleteProperty(globalThis, "window");
     }
   });
 });

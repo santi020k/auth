@@ -59,6 +59,17 @@ show the error while the session stays signed out.
 The [browser example](src/client.ts) uses `requestEmailOtp` and `signInWithEmailOtp`. The [Hono Worker](src/index.ts)
 resolves the session and checks the sample account using the app's [local migrations](migrations).
 
+### Email link
+
+1. While signed out, click **Generate sign-in link**, then **Open the sign-in link**. Opening the page does not sign you in.
+2. Click **Continue**. The inspector should show **Signed in as owner@example.com**.
+3. Sign out and open the same link again. **Continue** should report that the link is invalid or has expired.
+
+The [confirmation page](../website/local/src/pages/sign-in/link.astro) uses `takeMagicLinkToken` and `signInWithMagicLink`.
+
+The **Continue with Example SSO** button on `/sign-in` shows where a provider appears. It reports an error until you add a
+real `oidcProviders` entry with the ID `example` to the [Worker](src/index.ts).
+
 ### Passkey enrollment and sign-in
 
 1. Sign in with the email code, click **Add passkey**, and complete the browser or device prompt.

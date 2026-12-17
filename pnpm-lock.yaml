@@ -466,6 +466,9 @@ importers:
       "@playwright/test":
         specifier: "catalog:"
         version: 1.66.0
+      "@santi020k/auth-client":
+        specifier: workspace:*
+        version: link:../../packages/auth-client
       "@santi020k/auth-lumen-web":
         specifier: workspace:*
         version: link:../../integrations/auth-lumen-web

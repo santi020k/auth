@@ -1,5 +1,11 @@
 import { createSantiAuthHelpers } from "@santi020k/auth-client";
 
+/** One configured `socialProviders` or `oidcProviders` entry and the name people know it by. */
+export interface SignInProvider {
+  id: string;
+  label: string;
+}
+
 function required<T extends Element>(element: T | null): T {
   if (!element) throw new Error("Missing sign-in control.");
   return element;
@@ -45,7 +51,21 @@ export function connectSignIn(root: HTMLElement): void {
     if (document.activeElement === document.body && previousFocus instanceof HTMLElement) previousFocus.focus();
   };
 
-  const run = async (action: "send" | "verify" | "passkey") => {
+  const signInWithProvider = async (provider: string) => {
+    const returnURL = new URL(window.location.href);
+    returnURL.hash = "";
+    returnURL.searchParams.delete("error");
+    returnURL.searchParams.delete("error_description");
+    const result = await auth.signInWithSocial(provider, {
+      callbackURL: destination.href,
+      disableRedirect: true,
+      errorCallbackURL: returnURL.href,
+    });
+    if (result.ok && result.data.url) window.location.assign(result.data.url);
+    return result;
+  };
+
+  const run = async (action: "send" | "verify" | "passkey" | "provider", provider = "") => {
     if (controls.disabled) return;
     const previousFocus = document.activeElement;
     controls.disabled = true;
@@ -55,11 +75,13 @@ export function connectSignIn(root: HTMLElement): void {
       send: "Sending a code…",
       verify: "Checking your code…",
       passkey: "Waiting for your passkey…",
+      provider: "Opening your sign-in provider…",
     }[action];
     try {
       const address = email.value.trim();
       const operations = {
         passkey: () => auth.signInWithPasskey(),
+        provider: () => signInWithProvider(provider),
         send: () => auth.requestEmailOtp(address),
         verify: () => auth.signInWithEmailOtp(address, code.value),
       };
@@ -83,6 +105,8 @@ export function connectSignIn(root: HTMLElement): void {
         setStep(true);
         return;
       }
+      // The browser is already leaving for the provider.
+      if (action === "provider") return;
       status.textContent = "Signed in.";
       window.location.assign(destination.href);
     } finally {
@@ -112,7 +136,20 @@ export function connectSignIn(root: HTMLElement): void {
   required(root.querySelector("[data-use-passkey]")).addEventListener("click", () => {
     void run("passkey");
   });
+  const providers = root.querySelectorAll<HTMLElement>("[data-provider]");
+  providers.forEach((button) => {
+    button.addEventListener("click", () => {
+      void run("provider", button.dataset.provider);
+    });
+  });
   required(root.querySelector<HTMLElement>("[data-passkey]")).hidden = !window.PublicKeyCredential;
+  required(root.querySelector<HTMLElement>("[data-divider]")).hidden =
+    providers.length === 0 && !window.PublicKeyCredential;
+  // A failed provider sign-in returns here with a code. Its text comes from the URL, so never display it.
+  if (new URLSearchParams(window.location.search).has("error")) {
+    status.dataset.kind = "error";
+    status.textContent = "We couldn't sign you in with that provider. Try again or use another method.";
+  }
   controls.disabled = false;
   root.setAttribute("data-ready", "");
 }

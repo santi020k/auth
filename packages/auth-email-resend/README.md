@@ -55,6 +55,18 @@ const mailbox = createDevelopmentAuthEmailMailbox({
 await mailbox.send({ appName: "Example", email, otp });
 ```
 
+For applications that enable `magicLink` in `@santi020k/auth-cloudflare`, `createResendMagicLinkSender` delivers the
+sign-in link with the same timeout, hooks, and redaction:
+
+```ts
+const sendLink = createResendMagicLinkSender({ apiKey: env.RESEND_API_KEY, from: env.MAIL_FROM });
+
+await sendLink({ appName: "Example", email, expiresInMinutes, url });
+```
+
+Turn off click tracking for the sending domain. It rewrites links, which would share the sign-in token with the tracking
+service. `mailbox.sendMagicLink` captures links in the local mailbox.
+
 ## Workspace commands
 
 Run from the repository root after its documented setup. Use the Node.js and pnpm versions

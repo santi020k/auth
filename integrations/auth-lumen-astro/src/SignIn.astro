@@ -1,15 +1,17 @@
 ---
 import "@santi020k/auth-lumen-web/styles.css";
 
+import type { SignInProvider } from "@santi020k/auth-lumen-web/flow";
 import { Button, Card, Input, Label } from "@santi020k/lumen-astro";
 
 interface Props {
   baseURL?: string;
   basePath?: `/${string}`;
+  providers?: readonly SignInProvider[];
   successPath?: `/${string}`;
 }
 
-const { baseURL, basePath = "/api/auth", successPath = "/" } = Astro.props;
+const { baseURL, basePath = "/api/auth", providers = [], successPath = "/" } = Astro.props;
 const destination = new URL(successPath, Astro.url.origin);
 if (!successPath.startsWith("/") || destination.origin !== Astro.url.origin || destination.pathname.startsWith("//")) {
   throw new Error("SignIn requires a same-origin successPath.");
@@ -32,8 +34,19 @@ const id = `sign-in-${crypto.randomUUID()}`;
             <Input id={id + "-email"} type="email" autocomplete="email" required />
           </div>
           <Button type="submit">Email me a code</Button>
+          <div class="divider" data-divider hidden>
+            or
+          </div>
+          {providers.length > 0 && (
+            <div data-providers>
+              {providers.map(({ id: provider, label }) => (
+                <Button variant="outline" data-provider={provider}>
+                  Continue with {label}
+                </Button>
+              ))}
+            </div>
+          )}
           <div data-passkey hidden>
-            <div class="divider">or</div>
             <Button variant="outline" data-use-passkey>
               Use a passkey
             </Button>

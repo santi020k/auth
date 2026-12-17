@@ -35,6 +35,7 @@
     "astro": "catalog:",
     "typescript": "catalog:",
     "wrangler": "catalog:",
+    "@santi020k/auth-client": "workspace:*",
     "@santi020k/auth-lumen-web": "workspace:*",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",

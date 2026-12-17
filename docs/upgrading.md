@@ -33,6 +33,26 @@ during code verification without including an address, code or error text. Keep 
 unchanged and use the event to alert the operator. Exhaustive schema finding handlers should also account for
 `missing_foreign_key` and `missing_trigger` when checking optional agent tables.
 
+Social sign-in changes for applications that set `socialProviders`:
+
+- **Verified email required:** a provider sign-in is now rejected unless the provider reports the email as verified.
+  Earlier versions created a session for an approved address the provider had not verified when no account used that address yet.
+  Before upgrading, sign in with each provider in staging. If a directory you control omits the claim, follow
+  [Social and OpenID Connect providers](../packages/auth-cloudflare/README.md#social-and-openid-connect-providers).
+- **Review existing accounts:** look for `user` rows with `emailVerified = 0` that have a linked `account` row. Confirm each
+  with its owner, or revoke its sessions and remove the linked account.
+- **Apple:** its callback previously returned `403 request_origin_not_allowed` and now works.
+- **Unlinking:** a user can now unlink their only provider, because the email code remains available.
+
+Exhaustive security event handlers must also accept `provider_account_linked` and `provider_account_unlinked`. If you enable
+`magicLink`, they must accept the `magic_link_*` events. The development mailbox interface gained `sendMagicLink`; add it to
+hand-written test doubles.
+
+Email links, `oidcProviders`, and provider ID tokens are opt-in and need no migration. See
+[Sign-in methods](../packages/auth-cloudflare/README.md#sign-in-methods). To roll back, remove the new options first. Linked
+OIDC accounts stay in the `account` table and are ignored by 0.8. Rolling back also restores the unverified-email behavior, so
+disable `socialProviders` before returning to 0.8.
+
 For the optional MCP preview, follow the [agent migration guide](agent-access.md#prepare-the-app-owned-schema).
 If the v0.8 tables and revocation trigger are already installed, start with the read-only `checkAuthSchema` check.
 Review any differences before adding missing objects. Passing `agentAccess: {}` checks the connector. Set

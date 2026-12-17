@@ -136,6 +136,9 @@ immutable version tags, and initial-release requirements.
 - Only the configured owner or identities approved by the consumer may create or update a user.
 - Email codes are hashed in Better Auth storage, expire after ten minutes, and allow five attempts.
 - Passkeys require discoverable credentials and user verification.
+- Social and OpenID Connect sign-in requires an email the provider has verified, unless the application explicitly trusts a
+  directory it controls.
+- Email links work once and need a same-origin `POST`, so opening one never signs anyone in.
 - Machine credentials store only high-entropy token digests, carry explicit scopes, and are accepted only on routes a
   consumer deliberately exposes to automation.
 - Rate limits persist in D1 rather than isolate memory.

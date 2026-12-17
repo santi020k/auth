@@ -20,7 +20,7 @@
   <a href="#resources">Resources</a>
 </p>
 
-**On this page:** [Current status](#current-status) · [Policy](#policy) · [Example](#example) · [Session operations and security events](#session-operations-and-security-events) · [Resources](#resources)
+**On this page:** [Current status](#current-status) · [Policy](#policy) · [Example](#example) · [Sign-in methods](#sign-in-methods) · [Session operations and security events](#session-operations-and-security-events) · [Resources](#resources)
 
 Email-code and passkey authentication policy for Hono applications running on Cloudflare Workers and D1. Choose a
 single configured owner or let the consuming application approve multiple identities. Better Auth owns the
@@ -71,8 +71,10 @@ revocation, emergency-lockout, and rate-limit pruning methods. Their `resolveSes
 - Native clients are opt-in (`nativeClients: true`). They may only request and verify email codes and sign out, must
   omit `Origin`, must send `X-Santi-Auth-Client: native`, and receive a signed bearer token instead of a cookie.
 - Passkeys require discoverable credentials and user verification.
-- Optional social providers use the same consumer email-admission policy; provider credentials remain consumer-owned.
-- Optional Cloudflare Turnstile protection defaults to the email-code request endpoint.
+- Optional social and OpenID Connect providers use the same consumer email-admission policy and must report the email
+  as verified; provider credentials remain consumer-owned.
+- Optional email links work once, expire after ten minutes by default, and are stored only as keyed digests.
+- Optional Cloudflare Turnstile protection defaults to the email-code and email-link request endpoints.
 - The WebAuthn relying-party ID is always the exact application hostname.
 - Production cookies are secure and remain scoped to the authentication API hostname.
 
@@ -150,9 +152,87 @@ if (!report.ok) console.error(report.findings);
 delivery, and session resolution. A member rejected after signing in no longer resolves as authenticated. The package
 does not own roles, invitations, organizations, or cross-application identity state.
 
-Consumers may pass Better Auth `socialProviders` for approved OAuth providers. The package checks the fresh provider
-email before provisioning, linking, or OAuth sign-in, so OAuth cannot bypass `ownerEmail` or `authorizeEmail`.
-Account-linking UX, scopes, callback routes, and provider credentials remain consumer-owned.
+## Sign-in methods
+
+Email codes and passkeys are always available. Everything else is off until the application configures it. No method
+adds a table or a migration, and `ownerEmail` or `authorizeEmail` decides admission for all of them.
+
+| Method                                       | Enable with              | Browser client                            | Native client       |
+| -------------------------------------------- | ------------------------ | ----------------------------------------- | ------------------- |
+| Email code                                   | Always on                | `requestEmailOtp`, `signInWithEmailOtp`   | Same calls          |
+| Passkey                                      | Always on                | `addPasskey`, `signInWithPasskey`         | Not supported       |
+| Email link                                   | `magicLink`              | `requestMagicLink`, `signInWithMagicLink` | Not supported       |
+| Google, Apple, GitHub, and similar           | `socialProviders`        | `signInWithSocial`                        | `signInWithIdToken` |
+| Okta, Auth0, Entra, Keycloak, and other OIDC | `oidcProviders`          | `signInWithSocial`                        | `signInWithIdToken` |
+| Google One Tap or another provider SDK       | Its provider entry above | `signInWithIdToken`                       | `signInWithIdToken` |
+
+### Email links
+
+```ts
+const auth = createMultiUserAuth({
+  // ...application-owned configuration
+  magicLink: {
+    confirmationPath: "/sign-in/link",
+    sendMagicLink: ({ email, expiresInMinutes, url }) => sendLink({ appName, email, expiresInMinutes, url }),
+  },
+});
+```
+
+The link opens `confirmationPath` on the browser origin with the token in the URL fragment, so it does not reach server
+logs or the `Referer` header. The page takes the token and waits for the user to continue:
+
+```ts
+const token = takeMagicLinkToken(); // also removes it from the address bar
+continueButton.addEventListener("click", async () => {
+  const result = token ? await auth.signInWithMagicLink(token) : null;
+  if (result?.ok) window.location.assign("/dashboard");
+});
+```
+
+Keep the button. Mail scanners open links, and some run the page's scripts, so signing in while the page loads would let
+them use up the token. Opening the verification endpoint itself does nothing: it accepts only a `POST` from the browser
+origin. Turn off click tracking in the email provider, because tracking rewrites the link and shares its token. An
+application that sets `turnstile.endpoints` must add `/sign-in/magic-link` to the list.
+
+### Social and OpenID Connect providers
+
+```ts
+const auth = createMultiUserAuth({
+  // ...application-owned configuration
+  socialProviders: {
+    google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET },
+  },
+  oidcProviders: [
+    {
+      clientId: env.ACME_CLIENT_ID,
+      clientSecret: env.ACME_CLIENT_SECRET,
+      id: "acme",
+      issuer: "https://acme.okta.com",
+    },
+  ],
+});
+```
+
+Register `<baseURL><basePath>/callback/<id>` as the redirect URI, for example
+`https://workspace.example.com/api/auth/callback/acme`. Both kinds use the same client call:
+`signInWithSocial("acme", { callbackURL: "/dashboard" })`.
+
+- **Verified email:** the provider must report the address as verified. Otherwise the sign-in returns to
+  `errorCallbackURL` with `error=provider_email_not_verified`. Anyone can type someone else's address into some providers,
+  so an unverified one is no evidence of ownership.
+- **Workforce directories:** some, including Microsoft Entra, omit `email_verified`. Set `trustEmail: true` on an
+  `oidcProviders` entry only when the issuer is a single tenant whose administrators control every address. Never set
+  it for a multi-tenant issuer. For a `socialProviders` entry, map the equivalent claim with `mapProfileToUser`.
+- **OIDC checks:** the issuer must use HTTPS and publish discovery and signing keys. Each sign-in uses PKCE and a nonce, and
+  the ID token's signature, issuer, and audience are verified.
+- **Availability:** discovery runs on the first request for an OIDC provider, so an outage there does not affect the other
+  methods. Reuse the auth instance within a Worker isolate to avoid repeating it.
+- **Apple:** its cross-origin form post is accepted only on the callback of a configured provider, without cookies. It
+  becomes a `GET` to the same callback, where the sign-in state is checked.
+- **Sign-out:** ends the application session only. The provider's own session continues.
+
+Account-linking UX, scopes, and provider credentials remain consumer-owned. `listAccounts` and `unlinkAccount` in the
+browser client support a connected-accounts page. Unlinking needs a session created within the last day.
 
 Public code-request surfaces can enable Turnstile through the same server policy:
 

@@ -26,6 +26,26 @@ Native login stays opt-in. MCP access and action approvals remain a preview unti
 - Before cutting the release, check the eight packages together from a clean revision using the
   [release workflow](releasing.md). Review the public metadata and obtain separate publication authorization.
 
+- Offer opt-in [sign-in methods](../packages/auth-cloudflare/README.md#sign-in-methods) on the same schema: email links,
+  OpenID Connect providers, and provider ID tokens for web and native apps. Require a verified provider email.
+
+### Candidates after v0.9
+
+These are proposals, not commitments. Start one when a consumer needs it, and give it its own adoption evidence.
+
+| Candidate                       | What it would add                                                                           | Needs first                                                             |
+| ------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Sign-in method on the session   | Let an application require a passkey, not only a recent sign-in, before a sensitive action. | An additive session column and base schema version 2.                   |
+| Authenticator app codes         | A second factor for people who cannot use passkeys.                                         | A new table, replay protection, and a recovery policy for lost devices. |
+| Device authorization            | Sign in to a CLI or TV app by approving a short code in the browser.                        | A new table and a consent screen that resists phishing.                 |
+| Native passkeys                 | Passkeys in iOS and Android apps.                                                           | Associated domains, platform origins, and tests on real devices.        |
+| Sign-in routing by email domain | Send members of a company straight to their identity provider.                              | An application-owned domain directory that does not reveal membership.  |
+| Provider sign-out               | End the identity provider's session too.                                                    | A registered post-logout address for each consumer.                     |
+| SAML                            | Workforce directories without OpenID Connect.                                               | A maintained XML signature library that runs on Workers.                |
+
+Passwords and SMS codes are not candidates. Passwords add breach and reset risk that email codes and passkeys avoid. SMS codes
+add SIM-swap risk and a cost per message, and identities here are email addresses.
+
 ### Evidence still needed for v1
 
 | Area                      | Acceptance evidence                                                                                                                                           |
@@ -33,6 +53,7 @@ Native login stays opt-in. MCP access and action approvals remain a preview unti
 | Owner login               | A clean staging install with real email delivery and browser passkey registration, sign-in and sign-out across the app's own origins.                         |
 | Team login                | An independent integration with disabled-member checks, session revocation, lost-device recovery and a rollback rehearsal.                                    |
 | Machine credentials       | An app-owned job verifies its scopes, expiry, revocation and rotation without using browser credentials.                                                      |
+| Opt-in sign-in methods    | A real provider sign-in, a rejected unverified address, and an email link opened from common mail clients on a consumer's origin.                             |
 | Concurrent email requests | Verify the resend experience under delayed delivery, overlapping requests and retries. Confirm that operators can distinguish issuance and delivery failures. |
 | Public contract           | Review exports, migration compatibility, security support and upgrade instructions against packed consumers. Confirm a release owner and response procedure.  |
 

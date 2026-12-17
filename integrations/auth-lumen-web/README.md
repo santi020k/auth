@@ -33,6 +33,18 @@ Import the registration module once from a browser entry point. Vue, Svelte, and
 
 In Vue, register `lumen-auth-sign-in` with the template compiler's `isCustomElement` option. The registration module loads the component styles. The current origin, `/api/auth` base path and `/` success destination are the defaults. Configure a trusted API with `base-url` and `base-path` (React props `baseURL` and `basePath`). Use a same-origin destination and an email-code endpoint without a CAPTCHA requirement.
 
+## Social and OpenID Connect providers
+
+Pass the providers the server configures. The ID must match the server entry, and the label is the name people see.
+
+```tsx
+<SignIn providers={[{ id: "google", label: "Google" }]} successPath="/dashboard" />
+```
+
+The custom element takes the same list as JSON: `providers='[{"id":"google","label":"Google"}]'`. A failed sign-in returns
+to the form with a message. See [Sign-in methods](../../packages/auth-cloudflare/README.md#sign-in-methods) for the server
+setup. Email links need an app-owned confirmation page, so the form does not include them.
+
 ## Browser sessions
 
 The browser stores the session in an HttpOnly cookie. See [Use the session](https://auth.santi020k.com/quickstart#sessions) for restoring identity after reload, calling a protected API, handling expiry, and signing out on one or more devices.

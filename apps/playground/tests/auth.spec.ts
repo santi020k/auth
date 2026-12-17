@@ -77,6 +77,53 @@ for (const path of ["/sign-in", "/sign-in/elements", "/sign-in/react"]) {
   });
 }
 
+for (const path of ["/sign-in", "/sign-in/elements", "/sign-in/react"]) {
+  test(`${path} opens the selected provider and explains a failed return`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.route("https://idp.example.com/**", (route) => route.fulfill({ body: "Identity provider" }));
+    let body: unknown;
+    await page.route("**/api/auth/sign-in/social", (route) => {
+      body = route.request().postDataJSON();
+      return route.fulfill({ json: { redirect: false, url: "https://idp.example.com/authorize" } });
+    });
+    await page.goto(`${path}?error=access_denied&error_description=Untrusted+text`);
+    await expect(page.getByRole("status")).toHaveText(
+      "We couldn't sign you in with that provider. Try again or use another method.",
+    );
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await page.getByRole("button", { name: "Continue with Example SSO" }).click();
+    await page.waitForURL("https://idp.example.com/authorize");
+    expect(body).toEqual({
+      callbackURL: "http://localhost:8793/",
+      disableRedirect: true,
+      errorCallbackURL: expect.stringMatching(new RegExp(`^http://localhost:8793${path}/?$`, "u")),
+      provider: "example",
+    });
+  });
+}
+
+test("signs in from an email link only after the user continues, and only once", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Generate sign-in link" }).click();
+  const link = page.getByRole("link", { name: "Open the sign-in link" });
+  await expect(link).toBeVisible();
+  const url = (await link.getAttribute("href")) ?? "";
+  expect(url).toMatch(/^http:\/\/localhost:8793\/sign-in\/link#token=[A-Za-z]{32}$/u);
+  await link.click();
+  await expect(page.getByRole("heading", { name: "Finish signing in" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
+  await expect(page).toHaveURL(/\/sign-in\/link\/?$/u);
+  expect(await (await page.request.get("/api/session")).json()).toBeNull();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.locator("#session-state")).toHaveText("Signed in as owner@example.com");
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.locator("#session-state")).toHaveText("Signed out");
+  await page.goto(url);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("status")).toHaveText("This sign-in link is invalid or has expired. Request a new one.");
+});
+
 test("registers a passkey and verifies user-approved agent access", async ({ agentCallback, page }) => {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable");

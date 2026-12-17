@@ -73,15 +73,26 @@ client remains available as `helpers.raw` for a protocol feature that has not ea
 
 When the server enables an approved social provider, `signInWithSocial(provider, options)` starts its OAuth flow and
 `linkSocialAccount(provider, options)` links it to an already authenticated user. Both return a typed redirect result
-when automatic redirects are disabled. Provider credentials, allowed identities, callback routes, scopes, and
-account-linking confirmation UI remain consumer-owned.
+when automatic redirects are disabled. The same calls accept the ID of an `oidcProviders` entry. A `callbackURL` or
+`errorCallbackURL` that is a path resolves against the current page. Provider credentials, allowed identities, callback
+routes, scopes, and account-linking confirmation UI remain consumer-owned.
+
+- `signInWithIdToken(provider, { token, nonce })` accepts a token from a provider's own SDK, such as Google One Tap. Pass a
+  new random nonce to the SDK for each sign-in and send the same value here.
+- `requestMagicLink(email)` sends a sign-in link when the server configures `magicLink`. On the confirmation page, read the
+  token with `takeMagicLinkToken()` and call `signInWithMagicLink(token)` when the user continues. A used or expired link
+  returns the `invalid_magic_link` code.
+- `listAccounts()` and `unlinkAccount(id)` manage linked providers. Summaries never include provider tokens.
+
+See [Sign-in methods](https://github.com/santi020k/auth/blob/main/packages/auth-cloudflare/README.md#sign-in-methods) for
+the server configuration.
 
 The browser stores the session in an HttpOnly cookie. See [Use the session](https://auth.santi020k.com/quickstart#sessions) for restoring identity after reload, calling a protected API, handling expiry, and signing out on one or more devices.
 
 ## Native clients
 
-`@santi020k/auth-client/native` signs React Native, Expo, and other non-browser apps in with email codes. It has no
-Better Auth or DOM dependency. The server must enable `nativeClients: true` in `@santi020k/auth-cloudflare`.
+`@santi020k/auth-client/native` signs React Native, Expo, and other non-browser apps in with email codes or provider ID
+tokens. It has no Better Auth or DOM dependency. The server must enable `nativeClients: true` in `@santi020k/auth-cloudflare`.
 
 ```ts
 import { createNativeAuthClient } from "@santi020k/auth-client/native";
@@ -106,6 +117,8 @@ const response = await auth.fetch("/api/profile"); // sends Authorization: Beare
   request, so the client rejects its response instead; never redirect authenticated API routes.
 - The native credential is kept only in the store you provide; back it with the Keychain, Keystore, or another platform
   secure store, never plain local storage.
+- `signInWithIdToken("apple", { token, nonce })` exchanges a token from the platform's Apple, Google, or OpenID Connect SDK
+  for a session. The server must configure that provider and accept the app's client ID as the token's audience.
 - `getSession()` drops a token the server rejects and keeps it when the server is unreachable.
 - `signOut()` revokes the session when the server is reachable and always forgets the local token.
 - Pass `mode: "browser"` (for example in an Expo web build) to use the same calls with credentialed cookies and no

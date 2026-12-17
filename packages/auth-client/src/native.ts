@@ -1,5 +1,5 @@
 /**
- * Email OTP client for React Native, Expo, and other runtimes without a browser cookie jar. It has
+ * Email OTP and provider ID token client for React Native, Expo, and other runtimes without a browser cookie jar. It has
  * no Better Auth or DOM dependency so it stays small in mobile bundles.
  *
  * In `native` mode it sends the `X-Santi-Auth-Client: native` header, keeps the signed bearer
@@ -11,10 +11,12 @@ import {
   type AuthClientFailure,
   type AuthClientResult,
   type AuthClientSessionIdentity,
+  type AuthProviderIdToken,
   isRecord,
   normalizeAuthClientError,
   normalizeBasePath,
   normalizeBaseURL,
+  normalizeSocialProvider,
   parseSessionIdentity,
 } from "./shared.js";
 
@@ -22,6 +24,7 @@ export {
   type AuthClientFailure,
   type AuthClientResult,
   type AuthClientSessionIdentity,
+  type AuthProviderIdToken,
   unwrapAuthResult,
 } from "./shared.js";
 
@@ -56,6 +59,11 @@ export interface NativeAuthClient {
   readonly mode: "browser" | "native";
   requestEmailOtp(email: string): Promise<AuthClientResult<void>>;
   signInWithEmailOtp(email: string, otp: string): Promise<AuthClientResult<AuthClientSessionIdentity>>;
+  /** Signs in with a token from the platform's Google, Apple, or OpenID Connect SDK. */
+  signInWithIdToken(
+    provider: string,
+    idToken: AuthProviderIdToken,
+  ): Promise<AuthClientResult<AuthClientSessionIdentity>>;
   /** Revokes the session on the server when reachable and always forgets the local token. */
   signOut(): Promise<AuthClientResult<void>>;
 }
@@ -159,6 +167,39 @@ export function createNativeAuthClient(options: NativeAuthClientOptions): Native
     }
   }
 
+  async function signIn(
+    path: string,
+    body: () => Record<string, unknown>,
+  ): Promise<AuthClientResult<AuthClientSessionIdentity>> {
+    try {
+      const response = await postAuth(path, body());
+      if (!response.ok) return { data: null, error: await failureFrom(response), ok: false };
+      if (store) {
+        const token = response.headers.get(NATIVE_AUTH_TOKEN_HEADER);
+        if (!token || !TOKEN_PATTERN.test(token)) {
+          return {
+            data: null,
+            error: failure("auth_native_token_missing", "The server did not issue a native session", response.status),
+            ok: false,
+          };
+        }
+        await store.set(token);
+      }
+      const session = await getSession();
+      if (!session.ok) return session;
+      if (session.data === null) {
+        return {
+          data: null,
+          error: failure("auth_session_missing", "Sign-in did not create a session", null),
+          ok: false,
+        };
+      }
+      return { data: session.data, error: null, ok: true };
+    } catch (error: unknown) {
+      return { data: null, error: normalizeAuthClientError(error), ok: false };
+    }
+  }
+
   return {
     fetch: send,
     getSession,
@@ -172,35 +213,12 @@ export function createNativeAuthClient(options: NativeAuthClientOptions): Native
         return { data: null, error: normalizeAuthClientError(error), ok: false };
       }
     },
-    signInWithEmailOtp: async (email, otp) => {
-      try {
-        const response = await postAuth("/sign-in/email-otp", { email, otp });
-        if (!response.ok) return { data: null, error: await failureFrom(response), ok: false };
-        if (store) {
-          const token = response.headers.get(NATIVE_AUTH_TOKEN_HEADER);
-          if (!token || !TOKEN_PATTERN.test(token)) {
-            return {
-              data: null,
-              error: failure("auth_native_token_missing", "The server did not issue a native session", response.status),
-              ok: false,
-            };
-          }
-          await store.set(token);
-        }
-        const session = await getSession();
-        if (!session.ok) return session;
-        if (session.data === null) {
-          return {
-            data: null,
-            error: failure("auth_session_missing", "Sign-in did not create a session", null),
-            ok: false,
-          };
-        }
-        return { data: session.data, error: null, ok: true };
-      } catch (error: unknown) {
-        return { data: null, error: normalizeAuthClientError(error), ok: false };
-      }
-    },
+    signInWithEmailOtp: (email, otp) => signIn("/sign-in/email-otp", () => ({ email, otp })),
+    signInWithIdToken: (provider, { accessToken, nonce, token }) =>
+      signIn("/sign-in/social", () => ({
+        idToken: { token, ...(accessToken ? { accessToken } : {}), ...(nonce ? { nonce } : {}) },
+        provider: normalizeSocialProvider(provider),
+      })),
     signOut: async () => {
       try {
         // A native device without a token has nothing to revoke on the server.

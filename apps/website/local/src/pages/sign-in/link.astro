@@ -1,0 +1,60 @@
+---
+import { Button, Card } from "@santi020k/lumen-astro";
+
+import BaseLayout from "../../../../src/layouts/BaseLayout.astro";
+import { authSite } from "../../../../src/lib/seo";
+
+const page = authSite.page({
+  description: "Finish signing in to the local Auth playground.",
+  pathname: "/sign-in/link",
+  robots: { follow: false, index: false },
+  title: "Finish signing in",
+});
+---
+
+<BaseLayout page={page} documentationOrigin={authSite.options.siteUrl}>
+  <div class="link-page">
+    <Card as="section" aria-labelledby="link-title" density="spacious">
+      <h1 id="link-title">Finish signing in</h1>
+      <p>Continue only if you requested this link.</p>
+      <Button id="continue" disabled>
+        Continue
+      </Button>
+      <p id="link-status" role="status"></p>
+      <a href="/sign-in">Use another sign-in method</a>
+      <noscript>Enable JavaScript to sign in.</noscript>
+    </Card>
+  </div>
+</BaseLayout>
+
+<script>
+  import { createSantiAuthHelpers, takeMagicLinkToken } from "@santi020k/auth-client";
+
+  const button = document.querySelector<HTMLButtonElement>("#continue");
+  const status = document.getElementById("link-status");
+  if (!button || !status) throw new Error("Missing sign-in link control.");
+  const auth = createSantiAuthHelpers();
+  const token = takeMagicLinkToken();
+  if (token) button.disabled = false;
+  else status.textContent = "This sign-in link is incomplete. Request a new one.";
+  button.addEventListener("click", async () => {
+    if (!token) return;
+    button.disabled = true;
+    status.textContent = "Signing in…";
+    const result = await auth.signInWithMagicLink(token);
+    if (result.ok) window.location.assign("/");
+    else status.textContent = `${result.error.message}. Request a new one.`;
+  });
+</script>
+
+<style>
+  .link-page {
+    display: grid;
+    place-items: center;
+    min-height: 60vh;
+    padding: 1.5rem;
+  }
+  h1 {
+    margin: 0;
+  }
+</style>

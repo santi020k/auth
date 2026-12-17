@@ -9,13 +9,13 @@ import "./sign-in.css";
 import { defineLumenButton } from "@santi020k/lumen-elements/components/button";
 import { defineLumenCard } from "@santi020k/lumen-elements/components/card";
 
-import { connectSignIn } from "./flow";
+import { connectSignIn, type SignInProvider } from "./flow";
 
 defineLumenCard();
 defineLumenButton();
 
 class LumenAuthSignIn extends HTMLElement {
-  static observedAttributes = ["base-url", "base-path", "success-path"];
+  static observedAttributes = ["base-url", "base-path", "providers", "success-path"];
 
   connectedCallback(): void {
     if (!this.firstElementChild) this.render();
@@ -41,8 +41,9 @@ class LumenAuthSignIn extends HTMLElement {
             <input class="ui-input" id="${id}-email" type="email" autocomplete="email" required>
           </div>
           <button type="submit" class="ui-button ui-button--default ui-button--default-size">Email me a code</button>
+          <div class="divider" data-divider hidden>or</div>
+          <div data-providers></div>
           <div data-passkey hidden>
-            <div class="divider">or</div>
             <lumen-button variant="outline" data-use-passkey>Use a passkey</lumen-button>
           </div>
         </div>
@@ -61,6 +62,15 @@ class LumenAuthSignIn extends HTMLElement {
         </div>
       </fieldset></form>
       <p class="status" role="status" id="${id}-status"></p>`;
+    const providers = JSON.parse(this.getAttribute("providers") ?? "[]") as readonly SignInProvider[];
+    const buttons = providers.map(({ id: provider, label }) => {
+      const button = document.createElement("lumen-button");
+      button.setAttribute("variant", "outline");
+      button.dataset.provider = provider;
+      button.textContent = `Continue with ${label}`;
+      return button;
+    });
+    card.querySelector("[data-providers]")?.append(...buttons);
     const origin = this.getAttribute("base-url");
     if (origin !== null) card.dataset.origin = origin;
     card.dataset.path = this.getAttribute("base-path") ?? "/api/auth";
