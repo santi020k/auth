@@ -213,3 +213,22 @@ For a consumer rollback, disable agent routing and revoke affected grants, then 
 pin. Keep the additive tables and migration history. For a native rollback, plan another session cutover to prevent
 old credentials from becoming valid again. Request fresh email codes after switching revisions. Restore the previous
 verified build separately if the documentation site needs a rollback.
+
+## Sign-in methods, verified provider email, and agent schema tools (v0.9.0)
+
+- **Security fix:** applications that configure `socialProviders` should upgrade from versions 0.4.0 through 0.8.0. Social
+  sign-in and account linking now require the provider to report the email as verified. Review existing accounts as described
+  in the [upgrade guide](upgrading.md#08-to-09), because upgrading does not remove access created earlier.
+- Email links and OpenID Connect providers are opt-in and use the existing schema. Provider ID tokens work only with
+  configured providers that can verify them, such as Google and Apple but not GitHub. For those, native clients can use them
+  as soon as `nativeClients` is on. Test each method with a real provider or mail
+  client on the consumer's staging origin.
+- `auth-migrations` generates prefix-aware SQL for the agent access preview, and `checkAuthSchema` can verify it. The
+  application reviews and applies each component. Run the check against a staging database first.
+- Exhaustive security event and schema finding handlers must accept the new values listed in the upgrade guide.
+
+The base schema stays at version 1. No secret rotation or cookie change is required.
+
+For a consumer rollback, disable `socialProviders` first, because returning to 0.8 restores the unverified-email behavior.
+Remove the new sign-in options, disable agent routing, and revoke affected grants, then return to the previous exact package
+pin. Keep the additive tables and migration history.

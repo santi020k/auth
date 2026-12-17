@@ -68,8 +68,8 @@ revocation, emergency-lockout, and rate-limit pruning methods. Their `resolveSes
   code is wrong, expired, or exhausted, or Better Auth's sign-in limit applies. Email-code routes the policy does not
   use, such as password reset and email change, return 404.
 - Unsafe requests require the exact configured browser `Origin` header.
-- Native clients are opt-in (`nativeClients: true`). They may only request and verify email codes and sign out, must
-  omit `Origin`, must send `X-Santi-Auth-Client: native`, and receive a signed bearer token instead of a cookie.
+- Native clients are opt-in (`nativeClients: true`). They may only request and verify email codes, sign in with a
+  configured provider's ID token, read their session, and sign out. They must omit `Origin`, must send `X-Santi-Auth-Client: native`, and receive a signed bearer token instead of a cookie.
 - Passkeys require discoverable credentials and user verification.
 - Optional social and OpenID Connect providers use the same consumer email-admission policy and must report the email
   as verified; provider credentials remain consumer-owned.
@@ -162,7 +162,8 @@ adds a table or a migration, and `ownerEmail` or `authorizeEmail` decides admiss
 | Email code                                   | Always on                | `requestEmailOtp`, `signInWithEmailOtp`   | Same calls          |
 | Passkey                                      | Always on                | `addPasskey`, `signInWithPasskey`         | Not supported       |
 | Email link                                   | `magicLink`              | `requestMagicLink`, `signInWithMagicLink` | Not supported       |
-| Google, Apple, GitHub, and similar           | `socialProviders`        | `signInWithSocial`                        | `signInWithIdToken` |
+| Google, Apple, and others with ID tokens     | `socialProviders`        | `signInWithSocial`                        | `signInWithIdToken` |
+| GitHub and others without ID tokens          | `socialProviders`        | `signInWithSocial`                        | Not supported       |
 | Okta, Auth0, Entra, Keycloak, and other OIDC | `oidcProviders`          | `signInWithSocial`                        | `signInWithIdToken` |
 | Google One Tap or another provider SDK       | Its provider entry above | `signInWithIdToken`                       | `signInWithIdToken` |
 
@@ -299,8 +300,8 @@ header and cannot rely on cookies, so the package admits a request as native onl
 - the request sends `X-Santi-Auth-Client: native` (`NATIVE_AUTH_CLIENT_HEADER`). A hostile web page cannot add this
   header cross-origin, because the preflight only allows `Content-Type`.
 
-Native requests may only call `POST /email-otp/send-verification-otp`, `POST /sign-in/email-otp`, `POST /sign-out`,
-and `GET /get-session`; any other auth route answers 403. Requests that are not native lose their `Authorization`
+Native requests may only call `POST /email-otp/send-verification-otp`, `POST /sign-in/email-otp`, `POST /sign-in/social`
+with a provider ID token, `POST /sign-out`, and `GET /get-session`; any other auth route answers 403. Requests that are not native lose their `Authorization`
 header before Better Auth sees them, so a bearer token cannot reach passkeys, session inventory, revocation, or profile
 routes even when paired with a copied `Origin` header. Turnstile cannot be combined with native clients, because a
 native app cannot produce a browser challenge token; configuring both throws `auth_turnstile_native_clients_unsupported`.
