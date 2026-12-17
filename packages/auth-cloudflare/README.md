@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-13967e?style=flat-square" alt="License: MIT"></a>
-  <a href="package.json"><img src="https://img.shields.io/badge/built_with-Hono-246548?style=flat-square" alt="Built With: Hono"></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/runs_on-Cloudflare_Workers-246548?style=flat-square" alt="Runs on: Cloudflare Workers"></a>
 </p>
 
 <p align="center">
@@ -20,10 +20,11 @@
   <a href="#resources">Resources</a>
 </p>
 
-**On this page:** [Current status](#current-status) · [Policy](#policy) · [Example](#example) · [Sign-in methods](#sign-in-methods) · [Session operations and security events](#session-operations-and-security-events) · [Resources](#resources)
+**On this page:** [Current status](#current-status) · [Configuration](#configuration) · [Policy](#policy) · [Example](#example) · [Sign-in methods](#sign-in-methods) · [Session operations and security events](#session-operations-and-security-events) · [Resources](#resources)
 
-Email-code and passkey authentication policy for Hono applications running on Cloudflare Workers and D1. Choose a
-single configured owner or let the consuming application approve multiple identities. Better Auth owns the
+Email-code and passkey authentication policy for applications running on Cloudflare Workers and D1. Choose a single
+configured owner or let the consuming application approve multiple identities. The package has no web framework
+dependency; for Hono routes, use [`@santi020k/auth-hono`](../auth-hono/README.md). Better Auth owns the
 authentication protocol and persistence implementation; this package owns the shared Santiago policy.
 
 The package intentionally does not share sessions, cookies, passkeys, databases, secrets, or relying-party IDs between
@@ -36,24 +37,27 @@ and `browserOrigin` is the single exact browser origin allowed to make unsafe re
 ## Current status
 
 All eight Auth packages are public on npm and released together as a fixed group; install them at the same exact
-version. Publication does not replace consumer rollout validation: an application must still prove its own D1
+version. From 1.0 the API follows semantic versioning, except agent access, which is a preview: see the
+[v1 contract](https://github.com/santi020k/auth/blob/main/docs/v1-contract.md). Publication does not replace consumer
+rollout validation: an application must still prove its own D1
 migration, compatibility route, session cutover, and browser passkey flow. Follow the
 [upgrade guide](https://github.com/santi020k/auth/blob/main/docs/upgrading.md) when moving between versions, and see
 the repository's [release process](https://github.com/santi020k/auth/blob/main/docs/releasing.md).
 
-## v0.3 compatibility
+## Configuration
 
-Existing consumers may continue using `applicationOrigin` and `authServerURL`; they are compatibility aliases for
-`browserOrigin` and `baseURL`. Versioned `secrets` with an optional `legacySecret`, configurable `emailOtpRateLimit`,
-and the original two-field `AuthSessionIdentity` assignment contract also remain supported. Newly resolved sessions
-include optional typed lifecycle fields (`authenticatedAt`, `expiresAt`, and `sessionId`). New code should use
-`browserOrigin` and `baseURL`; providing a legacy and replacement origin option with different values fails closed.
+- `baseURL` is required: the public origin of the Worker that serves the authentication routes. `browserOrigin`
+  defaults to it.
+- Both origins must use HTTPS. HTTP is accepted only on `localhost`, `127.0.0.1` and `[::1]`, for local development.
+  An origin with a user name, password, path, query or fragment is refused.
+- `secret` takes one secret of at least 32 characters. To rotate, pass `secrets` as `{ version, value }` entries with
+  the current secret first, plus `legacySecret` while sessions signed by the original `secret` remain. Do not pass
+  `secret` with them.
+- `resolveSession` returns an `AuthSessionIdentity` with `userId`, `email`, `sessionId`, `authenticatedAt` and
+  `expiresAt`, or `null`.
 
-Version 0.4 intentionally expands three pre-1.0 TypeScript contracts. Code that manually constructs an `AuthPolicy`
-must use `resolveOwnerAuthPolicy` or `resolveMultiUserAuthPolicy` so the new `baseURL`, `origin`, and `tableNames` fields
-are present. Test doubles typed as `OwnerAuthInstance` or `MultiUserAuthInstance` must add the session inventory,
-revocation, emergency-lockout, and rate-limit pruning methods. Their `resolveSession` implementation must return the lifecycle fields in
-`ResolvedAuthSessionIdentity`. Runtime consumers that call the factory functions require no adapter.
+An invalid option throws an `Error` whose message is a stable code, such as `auth_origin_invalid`,
+`auth_secret_invalid` or `auth_cookie_prefix_invalid`. Check the message, not the wording of any other text.
 
 ## Policy
 
@@ -370,6 +374,9 @@ Use `createNativeAuthClient` from `@santi020k/auth-client/native` in the app; it
 the store you provide, and never puts it in application state.
 
 ## User-approved agent access
+
+> **Preview.** Agent access, action approvals and the agent options of `checkAuthSchema` are marked
+> `@experimental` and can change in a minor release. The [upgrade guide](../../docs/upgrading.md) lists each change.
 
 Set `agentAccess` on the server to enable browser consent for OAuth-capable MCP clients. The application owns
 its consent screen, migrations, tool scopes, and disconnect policy. Generate the `access` and `session-revocation`

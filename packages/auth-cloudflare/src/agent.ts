@@ -12,6 +12,11 @@ import { isAPIError } from "better-auth/api";
 
 import { type AuthAgentActionApprovals, createAgentActionApprovals } from "./agent-approvals.js";
 
+/**
+ * Preview: part of agent access, which can change in a minor release.
+ *
+ * @experimental
+ */
 export interface AuthAgentOptions {
   /** Enable per-action browser approval after applying its app-owned migration. */
   actionApprovals?: boolean;
@@ -25,12 +30,22 @@ export interface AuthAgentOptions {
   allowPublicRegistration?: boolean;
 }
 
+/**
+ * Preview: part of agent access, which can change in a minor release.
+ *
+ * @experimental
+ */
 export interface AuthAgentPrincipal {
   clientId: string;
   userId: string;
   scopes: readonly string[];
 }
 
+/**
+ * Preview: part of agent access, which can change in a minor release.
+ *
+ * @experimental
+ */
 export interface AuthAgentConsent {
   clientName: string;
   /**
@@ -52,6 +67,11 @@ export interface AuthAgentConsent {
   selfRegistered: boolean;
 }
 
+/**
+ * Preview: part of agent access, which can change in a minor release.
+ *
+ * @experimental
+ */
 export interface AuthAgentAccess {
   actionApprovals?: AuthAgentActionApprovals;
   authorizationMetadata(request: Request): Promise<Response>;
