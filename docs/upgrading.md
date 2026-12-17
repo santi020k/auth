@@ -36,11 +36,16 @@ unchanged and use the event to alert the operator. Exhaustive schema finding han
 Social sign-in changes for applications that set `socialProviders`:
 
 - **Verified email required:** a provider sign-in is now rejected unless the provider reports the email as verified.
-  Earlier versions created a session for an approved address the provider had not verified when no account used that address yet.
+  Versions 0.4.0 through 0.8.0 created a session for an approved address the provider had not verified when no account used that
+  address yet. Rejected attempts emit `credentials_rejected` and return `provider_email_not_verified`.
   Before upgrading, sign in with each provider in staging. If a directory you control omits the claim, follow
   [Social and OpenID Connect providers](../packages/auth-cloudflare/README.md#social-and-openid-connect-providers).
-- **Review existing accounts:** look for `user` rows with `emailVerified = 0` that have a linked `account` row. Confirm each
-  with its owner, or revoke its sessions and remove the linked account.
+- **Providers that never report a verified email:** sign-in through them now fails, including for accounts that are already
+  linked. Keep email codes or passkeys available to those users.
+- **Review existing accounts:** upgrading does not remove users, linked accounts, or sessions created earlier. Look for `user`
+  rows with `emailVerified = 0` that have a linked `account` row, and confirm each with its owner. For any you cannot confirm,
+  call `emergencyLockout(userId)`, then remove the linked account and any passkeys. Also review passkeys on users who are now
+  verified: a later email-code sign-in removes earlier provider links and sessions, but not passkeys.
 - **Apple:** its callback previously returned `403 request_origin_not_allowed` and now works.
 - **Unlinking:** a user can now unlink their only provider, because the email code remains available.
 
