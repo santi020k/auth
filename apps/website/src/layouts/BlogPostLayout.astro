@@ -1,0 +1,127 @@
+---
+import {
+  Anchor,
+  Avatar,
+  Badge,
+  Card,
+  Container,
+  FormattedDate,
+  Icon,
+  PageNav,
+  Prose,
+  SectionHeader,
+  ShareLinks,
+} from "@santi020k/lumen-astro";
+import type { PageMetadata } from "@santi020k/og/metadata";
+import type { JsonLdDocument } from "@santi020k/og/schema";
+
+import BlogCover from "../components/BlogCover.astro";
+import GuideGrid from "../components/GuideGrid.astro";
+import PageHero from "../components/PageHero.astro";
+import { blogAuthor, type BlogPost, blogPosts } from "../lib/seo";
+
+import BaseLayout from "./BaseLayout.astro";
+
+interface Props {
+  post: BlogPost;
+  /** Guides that continue the article, shown after it. */
+  related?: readonly { href: string; icon: string; page: Pick<PageMetadata, "description" | "title"> }[];
+  sections: { href: string; label: string }[];
+  structuredData?: JsonLdDocument;
+}
+
+const { post, related = [], sections, structuredData } = Astro.props;
+const { category, dateLabel, datePublished, page, readingTime } = post;
+const position = blogPosts.indexOf(post);
+const number = String(blogPosts.length - position).padStart(2, "0");
+const newer = position > 0 ? blogPosts[position - 1] : undefined;
+const older = blogPosts[position + 1];
+const toLink = (entry: BlogPost | undefined) =>
+  entry ? { href: entry.page.pathname, title: entry.page.title } : undefined;
+---
+
+<!--
+  Lumen's article-reading pattern: a page band with the cover, then a chapter rail beside an
+  editorial measure. Below 64rem the rail sits above the article as a compact outline.
+-->
+<BaseLayout bleed page={page} structuredData={structuredData}>
+  <PageHero
+    breadcrumb={[{ href: "/", label: "Home" }, { href: "/blog", label: "Blog" }, { label: page.title }]}
+    class="article-hero"
+    description={page.description}
+    title={page.title}
+  >
+    <Fragment slot="meta">
+      <Badge variant="outline">{category}</Badge>
+      <FormattedDate datetime={datePublished}>{dateLabel}</FormattedDate>
+      <span>{readingTime}</span>
+    </Fragment>
+    <div class="article-byline">
+      <Avatar aria-hidden="true" fallback={blogAuthor.initials} />
+      <span>
+        <span class="article-byline__label">Written by</span>
+        <a href={blogAuthor.url} target="_blank" rel="noopener noreferrer">
+          {blogAuthor.name}
+        </a>
+      </span>
+    </div>
+    <BlogCover slot="aside" category={category} class="article-hero__cover" number={number} />
+  </PageHero>
+
+  <Container class="article-shell" size="lg">
+    <aside class="article-shell__rail" aria-label="Article outline">
+      <p class="article-shell__rail-title">On this page</p>
+      <Anchor activationOffset={128} items={sections} />
+      <a class="article-shell__back" href="/blog">
+        <Icon decorative name="arrow-left" size="sm" />
+        All articles
+      </a>
+    </aside>
+
+    <article class="article-shell__body" aria-label={page.title}>
+      <Prose appearance="editorial" class="article-prose">
+        <slot />
+      </Prose>
+
+      <footer class="article-footer">
+        <Card class="article-author" variant="muted">
+          <Avatar aria-hidden="true" fallback={blogAuthor.initials} size="lg" />
+          <div>
+            <p class="article-author__label">Written by</p>
+            <p class="article-author__name">
+              <a href={blogAuthor.url} target="_blank" rel="noopener noreferrer">
+                {blogAuthor.name}
+              </a>
+            </p>
+            <p>Auth is an independent project that Santiago builds and maintains in the open.</p>
+          </div>
+        </Card>
+        <ShareLinks
+          class="article-share"
+          label="Share this article"
+          text={page.description}
+          title={page.title}
+          url={page.pathname}
+        />
+        {(newer ?? older) && (
+          <PageNav
+            labels={{ label: "More articles", next: "Older article", previous: "Newer article" }}
+            next={toLink(older)}
+            previous={toLink(newer)}
+          />
+        )}
+      </footer>
+    </article>
+  </Container>
+
+  {related.length > 0 && (
+    <Container as="section" class="article-related" aria-labelledby="related-title" size="lg">
+      <SectionHeader description="Put the ideas from this article to work." eyebrow="Guides">
+        <span slot="title" id="related-title">
+          Keep reading
+        </span>
+      </SectionHeader>
+      <GuideGrid columns={2} guides={related} />
+    </Container>
+  )}
+</BaseLayout>

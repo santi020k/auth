@@ -112,6 +112,7 @@ export const blogPage = authSite.page({
 });
 
 export const sharedAuthPost = {
+  category: "Architecture",
   dateLabel: "December 12, 2026",
   datePublished: "2026-12-12",
   page: authSite.page({
@@ -127,9 +128,15 @@ export const sharedAuthPost = {
     title: "Shared auth, separate identities",
     type: "article",
   }),
+  readingTime: "2 min read",
 };
 
-export const blogPosts = [sharedAuthPost];
+export type BlogPost = typeof sharedAuthPost;
+
+/** Newest first. The first entry is featured on the blog index. */
+export const blogPosts: readonly BlogPost[] = [sharedAuthPost];
+
+export const blogAuthor = { initials: "SM", name: "Santiago Molina", url: "https://santi020k.com" } as const;
 
 export const blogStructuredData = composeJsonLd(
   collectionSchema({

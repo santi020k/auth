@@ -1,0 +1,71 @@
+---
+import {
+  Breadcrumb,
+  Card,
+  CardHeader,
+  Descriptions,
+  Eyebrow,
+  Icon,
+  PageHeader,
+  SidebarTrigger,
+} from "@santi020k/lumen-astro";
+
+interface Props {
+  breadcrumb: readonly { href?: string; label: string }[];
+  /** The id of a docs Sidebar to open as a sheet on narrow screens. */
+  browseTarget?: string;
+  class?: string;
+  description: string;
+  /** A card of key facts beside the title. The aside slot replaces it. */
+  summary?: { items: readonly { label: string; value: string }[]; title: string };
+  title: string;
+}
+
+const { breadcrumb, browseTarget, class: className, description, summary, title } = Astro.props;
+const hasAside = Boolean(summary) || Astro.slots.has("aside");
+---
+
+<!-- The page band every guide and article opens with: trail, title, lead, actions, and an optional aside. -->
+<div class:list={["page-hero", hasAside && "page-hero--split", className]}>
+  <div class="page-hero__inner">
+    <div class="page-hero__bar">
+      <Breadcrumb class="page-hero__breadcrumb" items={breadcrumb} />
+      {browseTarget && (
+        <SidebarTrigger class="page-hero__browse" target={browseTarget}>
+          <Icon decorative name="panel-left" size="sm" />
+          Browse docs
+        </SidebarTrigger>
+      )}
+    </div>
+    <div class="page-hero__body">
+      <div class="page-hero__copy">
+        <PageHeader class="page-hero__header" description={description} title={title}>
+          {Astro.slots.has("meta") && (
+            <span slot="eyebrow" class="page-hero__meta">
+              <slot name="meta" />
+            </span>
+          )}
+        </PageHeader>
+        {Astro.slots.has("actions") && (
+          <div class="page-hero__actions">
+            <slot name="actions" />
+          </div>
+        )}
+        <slot />
+      </div>
+      {Astro.slots.has("aside") && (
+        <div class="page-hero__aside">
+          <slot name="aside" />
+        </div>
+      )}
+      {!Astro.slots.has("aside") && summary && (
+        <Card as="section" class="page-hero__summary" aria-label={summary.title} variant="muted">
+          <CardHeader>
+            <Eyebrow>{summary.title}</Eyebrow>
+          </CardHeader>
+          <Descriptions class="page-hero__facts" items={[...summary.items]} />
+        </Card>
+      )}
+    </div>
+  </div>
+</div>

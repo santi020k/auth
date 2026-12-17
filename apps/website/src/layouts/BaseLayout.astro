@@ -1,8 +1,9 @@
 ---
 import "@santi020k/lumen-astro/styles.css";
 import "../styles/global.css";
+import "../styles/site.css";
 
-import { ScrollProgress, SkipLink } from "@santi020k/lumen-astro";
+import { BackToTop, Container, Icon, ScrollProgress, SkipLink } from "@santi020k/lumen-astro";
 import UIPrimitives from "@santi020k/lumen-astro/runtime";
 import MetadataHead from "@santi020k/og/astro/head";
 import type { PageMetadata } from "@santi020k/og/metadata";
@@ -14,13 +15,15 @@ import SiteHeader from "../components/SiteHeader.astro";
 import { authSite, siteName } from "../lib/seo";
 
 interface Props {
+  /** Render the page edge to edge. Pages that set it place their own Lumen Containers. */
+  bleed?: boolean;
   documentationOrigin?: string | URL;
   measure?: "default" | "wide";
   page: PageMetadata;
   structuredData?: JsonLdDocument;
 }
 
-const { page, structuredData, documentationOrigin = "", measure = "default" } = Astro.props;
+const { bleed = false, page, structuredData, documentationOrigin = "", measure = "default" } = Astro.props;
 const documentationBase = documentationOrigin ? new URL(documentationOrigin).origin : "";
 const generatedImage = Object.values(routeManifest.routes)
   .find((route) => route.pathname.replace(/\/$/u, "") === page.pathname.replace(/\/$/u, ""))
@@ -65,11 +68,22 @@ const metadataPage =
   <body>
     <SkipLink href="#main-content">Skip to content</SkipLink>
     <UIPrimitives />
-    <SiteHeader documentationBase={documentationBase} />
-    <main id="main-content" tabindex="-1">
-      <ScrollProgress aria-label="Reading progress" class="reading-progress" />
-      <slot />
-    </main>
-    <SiteFooter documentationBase={documentationBase} />
+    <div class="site-shell">
+      <SiteHeader documentationBase={documentationBase} />
+      <main id="main-content" class="site-main" tabindex="-1">
+        <ScrollProgress aria-label="Reading progress" class="reading-progress" />
+        {bleed && <slot />}
+        {!bleed && (
+          <Container class="site-container">
+            <slot />
+          </Container>
+        )}
+      </main>
+      <SiteFooter documentationBase={documentationBase} />
+    </div>
+    <BackToTop class="back-to-top" focusTarget="#main-content" revealAfter={640}>
+      <Icon decorative name="arrow-up" size="sm" />
+      Back to top
+    </BackToTop>
   </body>
 </html>

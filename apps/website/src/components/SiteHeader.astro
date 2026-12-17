@@ -1,6 +1,7 @@
 ---
-import { Button, ButtonLink, Icon, NavigationMenu, Sheet, ThemeToggle } from "@santi020k/lumen-astro";
+import { ButtonLink, Icon, SiteHeader, ThemeToggle } from "@santi020k/lumen-astro";
 
+import { isDocumentationPath } from "../lib/navigation";
 import { siteName } from "../lib/seo";
 
 import BrandWordmark from "./BrandWordmark.astro";
@@ -10,95 +11,36 @@ interface Props {
 }
 
 const { documentationBase } = Astro.props;
+const pathname = Astro.url.pathname.replace(/\/$/u, "") || "/";
+// Only whole pages, so a link is always marked when its page is open. The homepage's security section and the
+// security policy stay one step away, in the footer and the docs sidebar.
 const navigation = [
-  { href: "/", label: "Overview" },
-  { href: "/quickstart", label: "Quickstart" },
-  { href: "/packages", label: "Packages" },
-  { href: "/multi-user", label: "Multi-user" },
-  { href: "/#security", label: "Security" },
-  { href: "/blog", label: "Blog" },
+  { current: isDocumentationPath(pathname), href: "/quickstart", label: "Docs" },
+  { current: pathname === "/blog" || pathname.startsWith("/blog/"), href: "/blog", label: "Blog" },
 ] as const;
 const repositoryURL = "https://github.com/santi020k/auth";
-const pathname = Astro.url.pathname.replace(/\/$/u, "") || "/";
-const isCurrent = (href: string) => !documentationBase && !href.includes("#") && href === pathname;
 ---
 
-<header class="site-header">
-  <div class="site-header-shell">
-    <a class="brand" href={`${documentationBase}/`} aria-label={`${siteName} home`}>
-      <BrandWordmark />
+<!-- One copy of the links: below 40rem Lumen opens them in a sheet from the menu toggle. -->
+<SiteHeader
+  class="site-masthead"
+  collapse="sheet"
+  sticky
+  closeLabel="Close menu"
+  menuLabel="Menu"
+  navLabel="Primary navigation"
+>
+  <a slot="brand" class="masthead-brand" href={`${documentationBase}/`} aria-label={`${siteName} home`}>
+    <BrandWordmark />
+  </a>
+  {navigation.map(({ current, href, label }) => (
+    <a href={documentationBase + href} aria-current={current && !documentationBase ? "page" : undefined}>
+      {label}
     </a>
-    <NavigationMenu class="desktop-navigation" aria-label="Primary navigation" variant="unstyled">
-      {navigation.map(({ href, label }) => (
-        <a href={documentationBase + href} aria-current={isCurrent(href) ? "page" : undefined}>
-          {label}
-        </a>
-      ))}
-    </NavigationMenu>
-    <div class="header-actions">
-      <ThemeToggle class="site-theme-toggle" storageKey="auth-theme" />
-      <ButtonLink class="header-source" href={repositoryURL} newTab variant="unstyled">
-        <Icon name="code-xml" />
-        Source
-        <Icon name="arrow-up-right" class="header-source-arrow" />
-      </ButtonLink>
-      <Button
-        class="mobile-nav-trigger"
-        variant="ghost"
-        aria-label="Open navigation menu"
-        aria-controls="mobile-navigation"
-        data-ui-sheet-trigger="mobile-navigation"
-      >
-        <span class="mobile-nav-label">Menu</span>
-        <Icon name="menu" />
-      </Button>
-    </div>
-  </div>
-  <noscript>
-    <nav class="fallback-navigation" aria-label="Mobile navigation">
-      {navigation.map(({ href, label }) => (
-        <a href={documentationBase + href}>{label}</a>
-      ))}
-    </nav>
-  </noscript>
-</header>
-
-<Sheet id="mobile-navigation" class="mobile-navigation" aria-labelledby="mobile-navigation-title">
-  <div class="mobile-navigation-top">
-    <h2 id="mobile-navigation-title">Documentation</h2>
-    <Button class="mobile-nav-close" variant="ghost" data-ui-sheet-close aria-label="Close navigation" autofocus>
-      <span>Close</span>
-      <Icon name="x" />
-    </Button>
-  </div>
-  <div class="mobile-navigation-body">
-    <NavigationMenu aria-label="Mobile navigation" class="mobile-navigation-links" variant="unstyled">
-      {navigation.map(({ href, label }) => (
-        <a href={documentationBase + href} aria-current={isCurrent(href) ? "page" : undefined} data-ui-sheet-close>
-          <span>{label}</span>
-          <Icon name="arrow-right" />
-        </a>
-      ))}
-    </NavigationMenu>
-    <div class="mobile-navigation-footer">
-      <ButtonLink href={repositoryURL} newTab variant="unstyled" class="mobile-source">
-        <Icon name="code-xml" />
-        <span>View the source</span>
-        <Icon name="arrow-up-right" />
-      </ButtonLink>
-    </div>
-  </div>
-</Sheet>
-
-<script>
-  const header = document.querySelector<HTMLElement>(".site-header");
-  const syncHeader = () => header?.toggleAttribute("data-scrolled", window.scrollY > 24);
-  syncHeader();
-  window.addEventListener("scroll", syncHeader, { passive: true });
-
-  const desktop = window.matchMedia("(min-width: 60rem)");
-  desktop.addEventListener("change", ({ matches }) => {
-    const navigation = document.querySelector<HTMLDialogElement>("#mobile-navigation");
-    if (matches && navigation?.open) navigation.close();
-  });
-</script>
+  ))}
+  <ThemeToggle slot="actions" class="masthead-theme" storageKey="auth-theme" />
+  <ButtonLink slot="actions" class="masthead-source" href={repositoryURL} newTab variant="outline">
+    <Icon decorative name="code-xml" />
+    Source
+  </ButtonLink>
+</SiteHeader>

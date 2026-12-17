@@ -1,9 +1,18 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import honoPackage from "../../../packages/auth-hono/package.json" with { type: "json" };
 import routeManifest from "../public/og/manifest.json" with { type: "json" };
 import { packageVersion } from "../src/lib/package-version";
+
+// Below 40rem the theme toggle lives in the header's menu sheet, so open it first and close it after.
+const toggleTheme = async (page: Page) => {
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  const collapsed = await menu.isVisible();
+  if (collapsed) await menu.click();
+  await page.getByRole("button", { name: "Toggle color theme" }).click();
+  if (collapsed) await page.keyboard.press("Escape");
+};
 
 test("presents the complete authentication boundary", async ({ page }) => {
   await page.goto("/");
@@ -13,7 +22,7 @@ test("presents the complete authentication boundary", async ({ page }) => {
   const wordmark = page.getByRole("img", { name: "Auth by santi020k", exact: true, includeHidden: true });
   await expect(wordmark).toHaveCount(1);
   await expect(page.getByRole("banner").getByRole("link", { name: "Auth by santi020k home" })).toBeVisible();
-  const menuButton = page.getByRole("button", { name: "Open navigation" });
+  const menuButton = page.getByRole("button", { name: "Menu", exact: true });
   if (await menuButton.isVisible()) {
     await expect(menuButton).toBeEnabled();
   } else {
@@ -51,12 +60,11 @@ test("presents the complete authentication boundary", async ({ page }) => {
 
 test("opens the first blog post from the site navigation", async ({ page }) => {
   await page.goto("/");
-  const menu = page.getByRole("button", { name: "Open navigation" });
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
   if (await menu.isVisible()) await menu.click();
   await page
-    .getByRole("banner")
+    .getByRole("navigation", { name: "Primary navigation" })
     .getByRole("link", { name: "Blog", exact: true })
-    .or(page.getByRole("dialog").getByRole("link", { name: "Blog", exact: true }))
     .click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Blog");
   await page.getByRole("link", { name: "Read article: Shared auth, separate identities" }).click();
@@ -107,8 +115,12 @@ test("documents multi-user access without moving product authorization into the 
   await expect(page.getByRole("heading", { name: "Expand access without weakening isolation." })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "On this page" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Authentication mode comparison" })).toBeVisible();
-  await expect(page.locator("#model")).toContainText("Use createMultiUserAuth");
-  await expect(page.locator("#revocation")).toContainText("false, resolveSession");
+  await expect(page.locator("section").filter({ has: page.locator("#model") })).toContainText(
+    "Use createMultiUserAuth",
+  );
+  await expect(page.locator("section").filter({ has: page.locator("#revocation") })).toContainText(
+    "false, resolveSession",
+  );
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://auth.santi020k.com/multi-user");
 });
 
@@ -141,7 +153,9 @@ test("documents package responsibilities and secure operating boundaries", async
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Install only the authentication boundary you own.");
   await expect(page.getByText("@santi020k/auth-machine", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Bound persistent rate-limit storage." })).toBeVisible();
-  await expect(page.locator("#machine")).toContainText("Use revokeMachineCredential");
+  await expect(page.locator("section").filter({ has: page.locator("#machine") })).toContainText(
+    "Use revokeMachineCredential",
+  );
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://auth.santi020k.com/packages");
 });
 
@@ -216,7 +230,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth),
         route,
       ).toBe(false);
-      await expect(page.getByRole("button", { name: "Open navigation" }).locator("svg")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
     });
   }
 }
@@ -224,22 +238,23 @@ for (const colorScheme of ["light", "dark"] as const) {
 test("mobile navigation closes with Escape, restores focus, and follows a route", async ({ page }) => {
   await page.setViewportSize({ height: 800, width: 375 });
   await page.goto("/");
-  const trigger = page.getByRole("button", { name: "Open navigation" });
-  const dialog = page.getByRole("dialog", { name: "Documentation" });
+  const trigger = page.getByRole("button", { name: "Menu", exact: true });
+  const navigation = page.getByRole("navigation", { name: "Primary navigation" });
+  await expect(navigation).toBeHidden();
   await trigger.click();
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Close navigation" })).toBeFocused();
+  await expect(navigation).toBeVisible();
+  await expect(page.getByRole("button", { name: "Close menu" })).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(dialog).not.toBeVisible();
+  await expect(navigation).toBeHidden();
   await expect(trigger).toBeFocused();
 
   await trigger.click();
-  await dialog.getByRole("link", { name: "Packages", exact: true }).click();
-  await expect(page).toHaveURL(/\/packages$/u);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Install only the authentication boundary you own.");
-  await expect(dialog).not.toBeVisible();
-  await page.getByRole("button", { name: "Open navigation" }).click();
-  await expect(dialog.getByRole("link", { name: "Packages", exact: true })).toHaveAttribute("aria-current", "page");
+  await navigation.getByRole("link", { name: "Docs", exact: true }).click();
+  await expect(page).toHaveURL(/\/quickstart$/u);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cloudflare quickstart");
+  await expect(navigation).toBeHidden();
+  await trigger.click();
+  await expect(navigation.getByRole("link", { name: "Docs", exact: true })).toHaveAttribute("aria-current", "page");
   await page.keyboard.press("Escape");
 });
 
@@ -249,20 +264,42 @@ test("short mobile navigation keeps every keyboard action reachable and dismisse
   await page.setViewportSize({ height: 430, width: 320 });
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await page.goto("/");
-  const trigger = page.getByRole("button", { name: "Open navigation" });
-  const dialog = page.getByRole("dialog", { name: "Documentation" });
+  const trigger = page.getByRole("button", { name: "Menu", exact: true });
+  const close = page.getByRole("button", { name: "Close menu" });
   await trigger.click();
-  await expect(dialog.getByRole("button", { name: "Close navigation" })).toBeFocused();
-  for (const name of ["Overview", "Quickstart", "Packages", "Multi-user", "Security", "Blog", "View the source"]) {
+  await expect(close).toBeFocused();
+  const navigation = page.getByRole("navigation", { name: "Primary navigation" });
+  for (const name of ["Docs", "Blog"]) {
     await page.keyboard.press("Tab");
-    await expect(dialog.getByRole("link", { name, exact: true })).toBeFocused();
+    await expect(navigation.getByRole("link", { name, exact: true })).toBeFocused();
   }
-  await expect(dialog.getByRole("link", { name: "View the source", exact: true })).toBeInViewport();
-  const bounds = await dialog.boundingBox();
-  if (!bounds) throw new Error("The navigation dialog has no visible bounds");
-  await page.mouse.click(bounds.x / 2, bounds.y / 2);
-  await expect(dialog).not.toBeVisible();
-  await expect(trigger).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Toggle color theme" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  const source = page.getByRole("link", { name: /^Source/u });
+  await expect(source).toBeFocused();
+  await expect(source).toBeInViewport();
+  const bounds = await close.boundingBox();
+  if (!bounds) throw new Error("The navigation sheet has no visible bounds");
+  await page.mouse.click(8, bounds.y + bounds.height + 120);
+  await expect(navigation).toBeHidden();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+});
+
+test("docs navigation opens as a sheet on small screens and follows a guide", async ({ page }) => {
+  await page.setViewportSize({ height: 800, width: 375 });
+  await page.goto("/quickstart");
+  const sidebar = page.getByRole("navigation", { name: "Guides and reference" });
+  await expect(sidebar).toBeHidden();
+  await page.getByRole("button", { name: "Browse docs" }).click();
+  await expect(sidebar).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: /Cloudflare quickstart/u })).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("Escape");
+  await expect(sidebar).toBeHidden();
+  await page.getByRole("button", { name: "Browse docs" }).click();
+  await sidebar.getByRole("link", { name: /Package guide/u }).click();
+  await expect(page).toHaveURL(/\/packages$/u);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Install only the authentication boundary you own.");
 });
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
@@ -271,7 +308,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.emulateMedia({ colorScheme: "light", reducedMotion });
     await page.goto("/");
-    await page.getByRole("button", { name: "Toggle color theme" }).click();
+    await toggleTheme(page);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await page
       .getByRole("navigation", { name: "Footer navigation" })
@@ -290,7 +327,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await expect(page.getByText(`pnpm add @santi020k/auth-machine@${packageVersion}`, { exact: true })).toBeVisible();
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await page.getByRole("button", { name: "Toggle color theme" }).click();
+    await toggleTheme(page);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await page.getByRole("navigation", { name: "Footer navigation" }).getByRole("link", { name: "Home" }).click();
     await expect(page).toHaveURL("/");
@@ -334,7 +371,6 @@ test.describe("without JavaScript", () => {
       await page.setViewportSize({ height: 740, width: 320 });
       await page.goto(route);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await expect(page.getByRole("navigation", { name: "Mobile navigation" })).toBeVisible();
       const revealed = await page
         .locator("[data-ui-scroll-reveal]")
         .evaluateAll((elements) => elements.every((element) => element.checkVisibility({ checkOpacity: true })));
@@ -343,15 +379,24 @@ test.describe("without JavaScript", () => {
         await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth),
         route,
       ).toBe(false);
+      await page.getByRole("button", { name: "Menu", exact: true }).click();
+      await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
     });
   }
 
   test("follows a mobile navigation link", async ({ page }) => {
     await page.setViewportSize({ height: 740, width: 320 });
     await page.goto("/");
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
     await page
-      .getByRole("navigation", { name: "Mobile navigation" })
-      .getByRole("link", { name: "Packages", exact: true })
+      .getByRole("navigation", { name: "Primary navigation" })
+      .getByRole("link", { name: "Docs", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/quickstart$/u);
+    await page.getByRole("button", { name: "Browse docs" }).click();
+    await page
+      .getByRole("navigation", { name: "Guides and reference" })
+      .getByRole("link", { name: /Package guide/u })
       .click();
     await expect(page).toHaveURL(/\/packages$/u);
     await expect(page.getByRole("heading", { name: "Responsibility is the package boundary." })).toBeVisible();

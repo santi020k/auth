@@ -1,0 +1,22 @@
+---
+import { FeatureGrid, FeatureGridItem, Icon, Link } from "@santi020k/lumen-astro";
+
+interface Props {
+  /** External references. Each opens in a new tab, and the whole card follows its link. */
+  resources: readonly { description: string; href: string; icon: string; title: string }[];
+}
+
+const { resources } = Astro.props;
+---
+
+<FeatureGrid class="resource-grid" columns={2} variant="card">
+  {resources.map(({ description, href, icon, title }) => (
+    <FeatureGridItem description={description}>
+      <Icon slot="icon" name={icon} />
+      <Link slot="title" class="resource-grid__link" href={href} newTab>
+        {title}
+        <Icon decorative name="arrow-up-right" size="sm" />
+      </Link>
+    </FeatureGridItem>
+  ))}
+</FeatureGrid>

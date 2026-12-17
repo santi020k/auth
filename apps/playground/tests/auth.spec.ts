@@ -32,16 +32,16 @@ test("uses the documentation navigation and theme on mobile", async ({ page }) =
   await page.setViewportSize({ width: 320, height: 760 });
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
-  await page.getByRole("button", { name: "Open navigation" }).click();
-  const navigation = page.getByRole("navigation", { name: "Mobile navigation" });
-  await expect(navigation.getByRole("link", { name: "Quickstart" })).toHaveAttribute(
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  const navigation = page.getByRole("navigation", { name: "Primary navigation" });
+  await expect(navigation.getByRole("link", { name: "Docs", exact: true })).toHaveAttribute(
     "href",
     "https://auth.santi020k.com/quickstart",
   );
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toBeHidden();
   await page.getByRole("button", { name: "Toggle color theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.keyboard.press("Escape");
+  await expect(navigation).toBeHidden();
   await expect(page.getByRole("navigation", { name: "Footer navigation" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

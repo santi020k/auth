@@ -1,6 +1,8 @@
 ---
-import { Icon } from "@santi020k/lumen-astro";
+import { CopyButton, Icon } from "@santi020k/lumen-astro";
 
+import { documentation } from "../lib/navigation";
+import { packageVersion } from "../lib/package-version";
 import { siteName } from "../lib/seo";
 
 import BrandWordmark from "./BrandWordmark.astro";
@@ -9,70 +11,112 @@ interface Props {
   documentationBase: string;
 }
 
+interface FooterLink {
+  external?: boolean;
+  href: string;
+  label: string;
+}
+
 const { documentationBase } = Astro.props;
+const repositoryURL = "https://github.com/santi020k/auth";
+const installCommand = `pnpm add @santi020k/auth-cloudflare@${packageVersion}`;
+const year = new Date().getFullYear();
+
+// The docs columns reuse the sidebar's destinations so the footer never drifts from the documentation.
+const documentationLinks = documentation.flatMap(({ links }) => links);
+const guides = documentationLinks.filter(({ external }) => !external);
+const reference = documentationLinks.filter(({ external }) => external);
+
+const columns: readonly { heading: string; links: readonly FooterLink[] }[] = [
+  {
+    heading: "Documentation",
+    links: [{ href: "/", label: "Home" }, ...guides.map(({ href, label }) => ({ href, label }))],
+  },
+  {
+    heading: "Reference",
+    links: reference.map(({ href, label }) => ({ external: true, href, label })),
+  },
+  {
+    heading: "Project",
+    links: [
+      { href: "/#security", label: "Security model" },
+      { href: "/blog", label: "Blog" },
+      { external: true, href: repositoryURL, label: "GitHub" },
+      { external: true, href: "https://www.npmjs.com/package/@santi020k/auth-cloudflare", label: "npm package" },
+      { external: true, href: `${repositoryURL}/blob/main/CONTRIBUTING.md`, label: "Contributing" },
+    ],
+  },
+];
 ---
 
 <footer class="site-footer" data-lumen-preset="default" data-lumen-scheme="dark">
+  <svg class="footer-mark" viewBox="0 0 56 56" aria-hidden="true" focusable="false">
+    <path d="M7 38.5V28A21 21 0 0 1 28 7h10.5A10.5 10.5 0 0 1 28 17.5A10.5 10.5 0 0 0 17.5 28A10.5 10.5 0 0 1 7 38.5ZM49 17.5V28A21 21 0 0 1 28 49H17.5A10.5 10.5 0 0 1 28 38.5A10.5 10.5 0 0 0 38.5 28A10.5 10.5 0 0 1 49 17.5Z"></path>
+    <circle cx="28" cy="28" r="7"></circle>
+  </svg>
   <div class="site-footer-shell">
     <div class="footer-intro">
       <a class="footer-brand" href={`${documentationBase}/`} aria-label={`${siteName} home`}>
         <BrandWordmark decorative />
       </a>
-      <p>Shared auth. Separate identities.</p>
+      <p class="footer-tagline">
+        Shared auth. <span>Separate identities.</span>
+      </p>
+      <p class="footer-summary">
+        Email-code and passkey sign-in for Hono on Cloudflare Workers and D1. Each application keeps its own users,
+        sessions, and recovery policy.
+      </p>
+      <div class="footer-install">
+        <code>{installCommand}</code>
+        <CopyButton
+          class="footer-copy"
+          size="icon"
+          variant="ghost"
+          value={installCommand}
+          label="Copy the install command"
+          copiedLabel="Install command copied"
+        >
+          <Icon name="copy" />
+          <Icon slot="copied" name="check" />
+          <Icon slot="error" name="x" />
+        </CopyButton>
+      </div>
+      <a class="footer-release" href={`${repositoryURL}/releases`} target="_blank" rel="noopener noreferrer">
+        <span class="footer-release-version">v{packageVersion}</span>
+        <span>Release notes</span>
+        <Icon name="arrow-up-right" />
+      </a>
     </div>
     <nav class="footer-navigation" aria-label="Footer navigation">
-      <div>
-        <h2>Documentation</h2>
-        <ul>
-          <li>
-            <a href={`${documentationBase}/`}>Home</a>
-          </li>
-          <li>
-            <a href={`${documentationBase}/quickstart`}>Quickstart</a>
-          </li>
-          <li>
-            <a href={`${documentationBase}/packages`}>Package guide</a>
-          </li>
-          <li>
-            <a href={`${documentationBase}/multi-user`}>Multi-user guide</a>
-          </li>
-        </ul>
-      </div>
-      <div>
-        <h2>Project</h2>
-        <ul>
-          <li>
-            <a href={`${documentationBase}/#security`}>Security</a>
-          </li>
-          <li>
-            <a href={`${documentationBase}/blog`}>Blog</a>
-          </li>
-          <li>
-            <a href="https://github.com/santi020k/auth" target="_blank" rel="noopener noreferrer">
-              Source <Icon name="arrow-up-right" />
-            </a>
-          </li>
-          <li>
-            <a
-              href="https://www.npmjs.com/package/@santi020k/auth-cloudflare"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              npm package <Icon name="arrow-up-right" />
-            </a>
-          </li>
-        </ul>
-      </div>
+      {columns.map(({ heading, links }) => (
+        <div class="footer-column">
+          <h2>{heading}</h2>
+          <ul>
+            {links.map(({ external, href, label }) => (
+              <li>
+                <a
+                  href={external ? href : documentationBase + href}
+                  target={external ? "_blank" : undefined}
+                  rel={external ? "noopener noreferrer" : undefined}
+                >
+                  {label}
+                  {external && <Icon name="arrow-up-right" />}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </nav>
     <div class="footer-bottom">
       <p class="footer-credit">
-        An independent project by{" "}
+        © {year} · An independent project by{" "}
         <a href="https://santi020k.com" target="_blank" rel="noopener noreferrer">
           Santiago Molina <Icon name="arrow-up-right" />
         </a>
       </p>
-      <a class="footer-top-link" href="#top">
-        Back to top <Icon name="arrow-up" />
+      <a href={`${repositoryURL}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">
+        MIT License <Icon name="arrow-up-right" />
       </a>
     </div>
   </div>

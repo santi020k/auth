@@ -1,0 +1,22 @@
+---
+import { Eyebrow, HeadingAnchor } from "@santi020k/lumen-astro";
+
+interface Props {
+  /** The heading id, the outline target, and the permalink fragment. */
+  id: string;
+  kicker?: string;
+  title: string;
+}
+
+const { id, kicker, title } = Astro.props;
+---
+
+<section class="guide-section" aria-labelledby={id}>
+  <header class="guide-section__header">
+    {kicker && <Eyebrow class="guide-section__eyebrow">{kicker}</Eyebrow>}
+    <HeadingAnchor id={id} level={2}>
+      {title}
+    </HeadingAnchor>
+  </header>
+  <slot />
+</section>
