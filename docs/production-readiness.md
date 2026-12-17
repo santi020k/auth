@@ -50,12 +50,11 @@ publishing the fixed release group:
 1. Run the repository gate above on the exact release revision.
 2. Confirm all eight package manifests are public, versioned together, and pass `pnpm run check:release` plus
    `pnpm release:pack`.
-3. Preserve the released `@santi020k/auth-cloudflare` compatibility exports and include migration notes for intentional
-   experimental `0.x` changes.
-4. Verify npm ownership, the GitHub Actions-only initial-publication mode, and trusted-publisher configuration described in
-   [package releases](releasing.md).
-5. Obtain explicit authorization immediately before the initial npm publications or release workflow changes registry,
-   tag, or GitHub Release state.
+3. Keep every stable export in the [v1 contract](v1-contract.md) unless the release is a new major, and list every change
+   to a stable or preview API in the [upgrade guide](upgrading.md).
+4. Verify npm ownership and the trusted-publisher configuration described in [package releases](releasing.md).
+5. Obtain explicit authorization immediately before the release workflow changes registry, tag, or GitHub Release
+   state.
 
 Consumer readiness remains application-owned. Each product must validate its additive migration, compatibility path,
 real delivery, browser passkeys, recovery, rollback, and identity-state isolation before replacing its existing login;

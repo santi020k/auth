@@ -1,10 +1,19 @@
 # Security policy
 
-## Supported status
+## Supported versions
 
-`@santi020k/auth-cloudflare` is public as an experimental `0.x` package. Only the latest published `0.x` release and the
-`main` branch receive security fixes. Experimental status means public APIs may change between minor releases; it does
-not weaken the security or disclosure process.
+| Version                  | Receives                                                 |
+| ------------------------ | -------------------------------------------------------- |
+| Latest minor of `1.x`    | Bug fixes and security fixes.                            |
+| Older `1.x` minors       | None. Upgrade to the latest minor; it is compatible.     |
+| Previous major, once 2.0 | Security fixes for six months after the new major ships. |
+| `0.x`                    | None. Follow the [upgrade guide](docs/upgrading.md).     |
+
+The eight packages share one version, so a fix ships as a new version of all of them. Preview APIs, listed in the
+[v1 contract](docs/v1-contract.md#preview-at-10), receive security fixes like the rest of the package even though
+their shape can change in a minor release.
+
+Santiago Molina, the package author, owns releases and approves each publication.
 
 ## Dependencies
 
@@ -25,7 +34,7 @@ database contents, or production account data. Use the repository's
 - likely impact and any known exploitation conditions.
 
 Do not test against a production consumer, access data that is not yours, or retain authentication material. A report
-will be acknowledged privately before remediation or disclosure timing is discussed. If GitHub private reporting is
+is acknowledged privately within five business days, before remediation or disclosure timing is discussed. If GitHub private reporting is
 unavailable, use an established private contact channel for Santiago Molina without posting sensitive details publicly.
 
 ## Secret exposure

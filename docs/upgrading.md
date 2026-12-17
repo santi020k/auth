@@ -1,7 +1,8 @@
 # Upgrading Auth
 
-This guide lists the consumer actions for each release, newest first. Before 1.0, a minor release can change a public
-contract; every such change is listed here. Maintainer and pipeline details stay in [package releases](releasing.md),
+This guide lists the consumer actions for each release, newest first. From 1.0, only a major release changes a stable
+contract, and a minor release can change a preview feature; every such change is listed here. The
+[v1 contract](v1-contract.md) defines what is stable. Maintainer and pipeline details stay in [package releases](releasing.md),
 and each package's `CHANGELOG.md` records its full history.
 
 ## Every upgrade
@@ -14,18 +15,75 @@ and each package's `CHANGELOG.md` records its full history.
    it creates every table, so it is for a new database and fails on an existing one. For a base-schema change, generate
    only the additive steps with `planAuthSchemaUpgrade`, review them, commit them, and apply them like any other
    app-owned migration. Run `checkAuthSchema` against the migrated database. For an offline compatibility check,
-   pass the table names to `auth-migrations check`. Set `--version` to the applied Auth base schema version recorded
+   pass the table names to `auth-migrations check`. Set `--applied-version` to the Auth base schema version recorded
    in the application's migration journal. For example, if application migration 5 installed Auth schema version 1,
-   use `--version 1`. Later application migrations leave this value unchanged until they upgrade the Auth base schema.
+   use `--applied-version 1`. Later application migrations leave this value unchanged until they upgrade the Auth base schema.
 4. Re-run the application's own checks on its final origin: email-code privacy and delivery, sign-in, sign-out,
    rate limiting, cross-origin rejection, passkey registration and sign-in, and the recovery process. Package checks
    do not prove these for a consumer.
 5. Keep the previous exact pin and build available until those checks pass. Leave the additive tables and the
    migration history in place when you roll back.
 
-## 0.9 to the next release
+## 0.9 to 1.0
 
-Unreleased. The base schema stays at version 1 and no migration is needed.
+1.0 is the first stable release. The base schema stays at version 1 and no migration is needed. Most changes below
+show up as type errors. The renamed error codes, the Hono response bodies and the behavior under
+[Security hardening](#security-hardening) change at runtime only, so also search the application for them.
+
+### Removed compatibility surfaces
+
+| Removed in 1.0                                                                                         | Use instead                                                                                   |
+| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `applicationOrigin` and `authServerURL` options                                                        | `browserOrigin` and `baseURL`. `baseURL` is now required.                                     |
+| `AuthPolicy.applicationOrigin` and `AuthPolicy.authServerOrigin`                                       | `policy.origin` and `policy.baseURL`.                                                         |
+| `@santi020k/auth-cloudflare/client` (`createOwnerAuthClient`, `createApplicationAuthClient`)           | `createSantiAuthClient` from `@santi020k/auth-client`.                                        |
+| `@santi020k/auth-cloudflare/hono` (`createAuthMiddleware`, `createOwnerAuthMiddleware`)                | `createRequireHonoAuth` from `@santi020k/auth-hono`.                                          |
+| `OwnerAuthEmail`, `OwnerAuthEmailOtpRateLimit`, `OwnerAuthVersionedSecret`, `OwnerAuthSessionIdentity` | `AuthEmail`, `AuthEmailOtpRateLimit`, `AuthVersionedSecret`, `AuthSessionIdentity`.           |
+| `OwnerAuthSchemaFinding` and `OwnerAuthSchemaCheck`                                                    | `AuthSchemaFinding` and `AuthSchemaCheck`.                                                    |
+| `normalizeOwnerEmail`                                                                                  | `normalizeAuthEmail`.                                                                         |
+| `ResolvedAuthSessionIdentity`                                                                          | `AuthSessionIdentity`, whose `authenticatedAt`, `expiresAt` and `sessionId` are now required. |
+| `enforceOwnerAuthRequest`                                                                              | `createOwnerAuth(...).handler`, which runs the same checks.                                   |
+| `resolveAuthTableNames` from `@santi020k/auth-cloudflare`                                              | `resolveAuthTableNames` from `@santi020k/auth-migrations`.                                    |
+| `AUTH_D1_MIGRATION` and `normalizeAuthTablePrefix` from `@santi020k/auth-migrations`                   | `createAuthD1Migration()` and `resolveAuthTableNames()`.                                      |
+| `hashMachineToken` from `@santi020k/auth-machine`                                                      | None: store the `record` that `createMachineCredential` returns.                              |
+
+`@santi020k/auth-cloudflare` no longer depends on Hono. `@cloudflare/workers-types` is now a peer dependency of
+`@santi020k/auth-cloudflare` and `@santi020k/auth-testing`, and `miniflare` a peer of `@santi020k/auth-testing`: add
+them to the application's own dev dependencies if they are not there yet.
+
+### Renamed APIs
+
+- **Error codes:** every thrown error's message is a stable code in the form `auth_<area>_<reason>`. The core
+  `owner_auth_*` codes are now `auth_*`, for example `owner_auth_origin_invalid` is `auth_origin_invalid` and
+  `owner_auth_secret_invalid` is `auth_secret_invalid`. The machine codes `machine_auth_credentials_invalid` and
+  `machine_auth_scope_required` are `auth_machine_credentials_invalid` and `auth_machine_scope_required`. Update any
+  code that matches on these messages. HTTP response codes and security event types are unchanged.
+- **Resend:** `createResendAuthEmailSender` is `createResendLoginCodeSender`, `ResendAuthEmailOptions` is
+  `ResendLoginCodeEmailOptions`, `AuthEmailRenderer` is `LoginCodeEmailRenderer`, and `AuthEmailTemplate`,
+  `AuthEmailTemplates` and `AuthEmailTemplateInput` are `LoginCodeEmailTemplate`, `LoginCodeEmailTemplates` and
+  `LoginCodeEmailTemplateInput`.
+- **Migrations:** `planAuthSchemaUpgrade(from, to, options)` is `planAuthSchemaUpgrade({ fromVersion, toVersion,
+tablePrefix })`. The agent migrations moved to `@santi020k/auth-migrations/agent`. In the CLI, `generate --version`
+  is `generate --to` and `check --version` is `check --applied-version`; the old flags are rejected.
+- **Machine credentials:** `entropySource` is replaced by `crypto`, an object with `getRandomValues` and `subtle`, the
+  same shape `@santi020k/auth-recovery` accepts.
+- **Testing:** `readResponseCookie(response)` needs a cookie name. To send every cookie a response set back as one
+  `Cookie` header, use `readResponseCookies(response)`. `createAuthTestClock().now()` returns epoch milliseconds
+  instead of a `Date`: pass `clock.now()` to a per-call `now` option and `clock.now` to a middleware `now` option.
+
+### Changed behavior
+
+- **Hono responses:** every default error response from `@santi020k/auth-hono` is `{ code, message }` instead of
+  `{ error }`, with `Cache-Control: no-store`. Read `body.code` where you read `body.error`. An unknown CORS origin now returns `request_origin_not_allowed` instead of
+  `origin_not_allowed`. Custom machine error bodies (`HonoMachineAuthErrorBody`) use `code` instead of `error`.
+- **Origins:** every package accepts HTTPS, or HTTP only on `localhost`, `127.0.0.1` and `[::1]`, and rejects an origin
+  with a user name or password. `@santi020k/auth-client` now validates `basePath` with the same rule as the server.
+- **Machine credentials:** a wrong secret always reports `digest_mismatch`, even for a revoked or expired credential,
+  and a malformed token reports `credentialId: null`. The `Bearer` scheme is accepted in any case.
+- **Email:** an unsupported `locale` falls back to English instead of failing, and the default subjects no longer
+  include the code.
+
+### Throttled requests
 
 Exhaustive security event handlers must accept `email_otp_request_throttled` and, if you enable `magicLink`,
 `magic_link_request_throttled`. Both report a request over `emailOtpRateLimit` that sent no email. The response to the
