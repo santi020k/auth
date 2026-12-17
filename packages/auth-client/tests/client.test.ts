@@ -40,6 +40,23 @@ void describe("auth browser client", () => {
       /auth_client_base_path_invalid/u,
     );
     assert.throws(() => resolveAuthClientOptions({ baseURL: "not a URL" }), /auth_client_base_url_invalid/u);
+    assert.equal(resolveAuthClientOptions({ baseURL: "http://[::1]:8787" }).baseURL, "http://[::1]:8787");
+    assert.throws(
+      () => resolveAuthClientOptions({ baseURL: "https://user:pass@example.com" }),
+      /auth_client_base_url_invalid/u,
+    );
+    // The client accepts exactly the base paths the server accepts.
+    for (const basePath of ["/api auth", "/api/auth?x=1", "/api/auth#x", "/api//auth", "/", "api/auth"]) {
+      // Untyped JavaScript callers can pass any string.
+      const options = { basePath, baseURL: "https://example.com" } as unknown as Parameters<
+        typeof resolveAuthClientOptions
+      >[0];
+      assert.throws(() => resolveAuthClientOptions(options), /auth_client_base_path_invalid/u);
+    }
+    assert.equal(
+      resolveAuthClientOptions({ basePath: "/auth/v2", baseURL: "https://example.com" }).basePath,
+      "/auth/v2",
+    );
   });
 
   void it("exposes the email OTP, passkey, session, and sign-out client contracts", () => {
