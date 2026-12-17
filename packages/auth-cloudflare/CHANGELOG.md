@@ -7,8 +7,10 @@
 - 43cd1cc: Generate prefix-aware D1 migrations for the optional agent access preview, verify the installed schema with
   `checkAuthSchema`, and exercise session revocation in isolated D1 test fixtures. Existing applications keep
   their current base schema. Applications review and apply each optional component through their own migration workflow.
-- 43cd1cc: Add opt-in sign-in methods that need no migration: single-use email links (`magicLink`), OpenID Connect providers
-  (`oidcProviders`), and provider ID tokens for browser and native clients. The browser client can list and unlink provider
+- 43cd1cc: Add opt-in sign-in methods that need no migration: single-use email links (`magicLink`) and OpenID Connect
+  providers (`oidcProviders`). Browser and native clients can also sign in with an ID token from a configured provider that can
+  verify it. Applications that already set both `nativeClients` and `socialProviders` accept native ID tokens after upgrading,
+  without a new option. The browser client can list and unlink provider
   accounts, and the Resend package delivers localized sign-in links. New security events report link requests, delivery,
   and provider account changes.
 - 43cd1cc: Report provider server errors during sign-in code verification through the type-only

@@ -162,7 +162,8 @@ adds a table or a migration, and `ownerEmail` or `authorizeEmail` decides admiss
 | Email code                                   | Always on                | `requestEmailOtp`, `signInWithEmailOtp`   | Same calls          |
 | Passkey                                      | Always on                | `addPasskey`, `signInWithPasskey`         | Not supported       |
 | Email link                                   | `magicLink`              | `requestMagicLink`, `signInWithMagicLink` | Not supported       |
-| Google, Apple, GitHub, and similar           | `socialProviders`        | `signInWithSocial`                        | `signInWithIdToken` |
+| Google, Apple, and others with ID tokens     | `socialProviders`        | `signInWithSocial`                        | `signInWithIdToken` |
+| GitHub and others without ID tokens          | `socialProviders`        | `signInWithSocial`                        | Not supported       |
 | Okta, Auth0, Entra, Keycloak, and other OIDC | `oidcProviders`          | `signInWithSocial`                        | `signInWithIdToken` |
 | Google One Tap or another provider SDK       | Its provider entry above | `signInWithIdToken`                       | `signInWithIdToken` |
 
