@@ -293,7 +293,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await page.getByRole("button", { name: "Toggle color theme" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await page.getByRole("navigation", { name: "Footer navigation" }).getByRole("link", { name: "Home" }).click();
-    await expect(page).toHaveURL("http://127.0.0.1:4393/");
+    await expect(page).toHaveURL("/");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await page.getByRole("heading", { name: "Shared code. Separate worlds." }).scrollIntoViewIfNeeded();
     await expect(page.getByRole("heading", { name: "Shared code. Separate worlds." })).toBeVisible();
