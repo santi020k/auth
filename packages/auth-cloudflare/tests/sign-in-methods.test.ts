@@ -237,6 +237,26 @@ void describe("magic links", () => {
     ]);
   });
 
+  void it("reports a throttled link request without changing the response", async () => {
+    const auth = createAuth({ emailOtpRateLimit: { max: 1, window: 600 }, magicLink });
+    const ip = { "CF-Connecting-IP": "10.1.9.9" };
+    const request = async (): Promise<void> => {
+      const response = await auth.handler(post("/sign-in/magic-link", { email: "throttled@example.com" }, ip));
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { success: true });
+      await settle();
+    };
+    delivered.length = 0;
+    events.length = 0;
+    await request();
+    await request();
+    assert.equal(delivered.length, 1);
+    assert.deepEqual(events, [
+      { email: "throttled@example.com", type: "magic_link_requested" },
+      { email: "throttled@example.com", type: "magic_link_request_throttled" },
+    ]);
+  });
+
   void it("stays off unless configured and rejects unsafe configuration", async () => {
     const response = await createAuth().handler(post("/sign-in/magic-link", { email: memberEmail }));
     assert.equal(response.status, 404);

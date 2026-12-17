@@ -23,6 +23,15 @@ and each package's `CHANGELOG.md` records its full history.
 5. Keep the previous exact pin and build available until those checks pass. Leave the additive tables and the
    migration history in place when you roll back.
 
+## 0.9 to the next release
+
+Unreleased. The base schema stays at version 1 and no migration is needed.
+
+Exhaustive security event handlers must accept `email_otp_request_throttled` and, if you enable `magicLink`,
+`magic_link_request_throttled`. Both report a request over `emailOtpRateLimit` that sent no email. The response to the
+browser or native app is unchanged. Alert on a rising count to catch users who resend too quickly, or a limit that is
+too low for a shared network. See [Resending a code](../packages/auth-cloudflare/README.md#resending-a-code).
+
 ## 0.8 to 0.9
 
 The base schema stays at version 1. Existing sign-in and machine credential integrations need no schema migration

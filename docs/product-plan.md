@@ -48,14 +48,14 @@ add SIM-swap risk and a cost per message, and identities here are email addresse
 
 ### Evidence still needed for v1
 
-| Area                      | Acceptance evidence                                                                                                                                           |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Owner login               | A clean staging install with real email delivery and browser passkey registration, sign-in and sign-out across the app's own origins.                         |
-| Team login                | An independent integration with disabled-member checks, session revocation, lost-device recovery and a rollback rehearsal.                                    |
-| Machine credentials       | An app-owned job verifies its scopes, expiry, revocation and rotation without using browser credentials.                                                      |
-| Opt-in sign-in methods    | A real provider sign-in, a rejected unverified address, and an email link opened from common mail clients on a consumer's origin.                             |
-| Concurrent email requests | Verify the resend experience under delayed delivery, overlapping requests and retries. Confirm that operators can distinguish issuance and delivery failures. |
-| Public contract           | Review exports, migration compatibility, security support and upgrade instructions against packed consumers. Confirm a release owner and response procedure.  |
+| Area                      | Acceptance evidence                                                                                                                                                                |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Owner login               | A clean staging install with real email delivery and browser passkey registration, sign-in and sign-out across the app's own origins.                                              |
+| Team login                | An independent integration with disabled-member checks, session revocation, lost-device recovery and a rollback rehearsal.                                                         |
+| Machine credentials       | An app-owned job verifies its scopes, expiry, revocation and rotation without using browser credentials.                                                                           |
+| Opt-in sign-in methods    | A real provider sign-in, a rejected unverified address, and an email link opened from common mail clients on a consumer's origin.                                                  |
+| Concurrent email requests | Package tests cover replaced codes, overlapping requests, out-of-order delivery, retries and throttling. Confirm the resend copy and event alerts with a consumer's real provider. |
+| Public contract           | Review exports, migration compatibility, security support and upgrade instructions against packed consumers. Settle the open decisions in the [v1 contract](v1-contract.md).       |
 
 Record version, migration revision, test date, browser matrix, observed outcome and rollback owner in the
 [consumer's own rollout record](consumer-integration.md#required-per-application). Keep credentials, conversations,

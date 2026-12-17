@@ -124,11 +124,13 @@ export type AuthSecurityEvent =
   | { email: string; type: "email_otp_delivery_failed" }
   | { email: string; type: "email_otp_delivery_suppressed" }
   | { type: "email_otp_issuance_failed" }
+  | { email: string; type: "email_otp_request_throttled" }
   | { email: string; type: "email_otp_requested" }
   | { type: "email_otp_verification_error" }
   | { email: string; type: "magic_link_delivery_failed" }
   | { email: string; type: "magic_link_delivery_suppressed" }
   | { type: "magic_link_issuance_failed" }
+  | { email: string; type: "magic_link_request_throttled" }
   | { email: string; type: "magic_link_requested" }
   | { type: "magic_link_verification_error" }
   | { providerId: string; type: "provider_account_linked"; userId: string }
@@ -1262,6 +1264,32 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
     return invalidMagicLinkResponse();
   }
 
+  // Throws when the code or link could not be issued, so the caller reports it without any detail.
+  async function issueEmailCredential(request: Request, sendsLink: boolean): Promise<void> {
+    const email = await requestEmail(request);
+    if (!email) return;
+    if (!(await authorizeEmail(email))) {
+      await emitSecurityEvent(options.onSecurityEvent, {
+        email,
+        type: sendsLink ? "magic_link_delivery_suppressed" : "email_otp_delivery_suppressed",
+      });
+      return;
+    }
+    const response = await auth.handler(
+      await sessionRequest(policy, sendsLink ? magicLinkSendRequest(request, email) : request, nativeTransport),
+    );
+    void response.body?.cancel().catch(() => undefined);
+    // The public answer stays the same, so only this event shows that no email was sent.
+    if (response.status === 429) {
+      await emitSecurityEvent(options.onSecurityEvent, {
+        email,
+        type: sendsLink ? "magic_link_request_throttled" : "email_otp_request_throttled",
+      });
+      return;
+    }
+    if (response.status >= 500) throw new Error("auth_email_credential_issuance_failed");
+  }
+
   async function codeRequest(incoming: Request): Promise<Response> {
     const sendsLink = isPostTo(policy, incoming, MAGIC_LINK_SEND_PATH);
     // Finish reading the body while the Worker still owns it. Both admission paths do the same
@@ -1270,20 +1298,8 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
     options.waitUntil(
       deferLifecycleTask(async () => {
         try {
-          const email = await requestEmail(request);
-          if (!email) return;
-          if (!(await authorizeEmail(email))) {
-            await emitSecurityEvent(options.onSecurityEvent, {
-              email,
-              type: sendsLink ? "magic_link_delivery_suppressed" : "email_otp_delivery_suppressed",
-            });
-            return;
-          }
-          const response = await auth.handler(
-            await sessionRequest(policy, sendsLink ? magicLinkSendRequest(request, email) : request, nativeTransport),
-          );
-          void response.body?.cancel().catch(() => undefined);
-          if (response.status < 500) return;
+          await issueEmailCredential(request, sendsLink);
+          return;
         } catch {
           // Never forward a provider error, request body, or code to the listener.
         }

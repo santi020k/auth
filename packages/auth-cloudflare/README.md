@@ -286,6 +286,28 @@ server error before delivery. The event contains only its type. A failed deliver
 a server error while checking a sign-in code. Ordinary invalid codes do not emit this event. Both cases return
 the same public invalid-code response. Pass the runtime's `waitUntil` so checks, delivery and reporting can finish.
 
+### Resending a code
+
+Each request for an approved address issues a new code and replaces the previous one, so only the most recent code
+works. Wrong guesses, including a replaced code, count toward the current code's five attempts. After five, request
+a new code. Requests that overlap still leave exactly one valid code.
+
+Delivery runs after the response, so emails can arrive out of order. The email that arrives last may hold a code
+that was already replaced. Tell users to wait for the email before resending, and to use the code from the most
+recent request. A failed delivery leaves the issued code unused, and a later request replaces it.
+
+Requests over `emailOtpRateLimit` (three per minute from one client IP by default) get the same success response but
+send no email, and the last delivered code stays valid. Operators can tell these cases apart:
+
+| Event                         | Meaning                                                      |
+| ----------------------------- | ------------------------------------------------------------ |
+| `email_otp_requested`         | A code was issued and handed to the delivery callback.       |
+| `email_otp_delivery_failed`   | The delivery callback threw.                                 |
+| `email_otp_request_throttled` | The request was over the limit, so nothing was sent.         |
+| `email_otp_issuance_failed`   | The membership lookup or the provider failed before sending. |
+
+Email links report the matching `magic_link_*` events, including `magic_link_request_throttled`.
+
 Resolved identities include `authenticatedAt` and `expiresAt` ISO timestamps. Use `isRecentAuthentication` or the Hono
 recent-authentication middleware for sensitive actions. The application still chooses the step-up method and owns the
 authorization decision.

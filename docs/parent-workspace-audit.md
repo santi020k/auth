@@ -1,5 +1,19 @@
 # Parent workspace adoption audit
 
+## Current pins (2026-12-16)
+
+Read from each repository's default branch. The latest release is 0.9.0, and no consumer runs it yet.
+
+| Project            | Auth version and packages                                                                | Notes                                                                    |
+| ------------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Observatory        | 0.5.0 from npm: `auth-cloudflare`, `auth-client`                                         | Primary owner login since its 0.5.0 release. Candidate for owner login.  |
+| Fenix Cuentas      | 0.6.0 from npm: `auth-cloudflare`, `auth-client`, `auth-email-resend`, `auth-migrations` | Multi-user login. Candidate for team login and the agent pilot.          |
+| PostLens           | Vendored 0.1.0: `auth-cloudflare`, `auth-client`, `auth-machine`                         | The Planner is now a read-only archive. Machine credentials still apply. |
+| Aaronmgz admin     | Vendored 0.4.0 pilot: `auth-cloudflare`, `auth-client`, `auth-email-resend`              | Disabled by default. The legacy login stays authoritative.               |
+| The Cult dashboard | None                                                                                     | Its default branch no longer depends on Auth.                            |
+
+The rest of this document is the original audit and keeps its original findings.
+
 Audit date: 2026-09-25. This inventory covers the Git repositories directly under
 `/Users/santi020k/Projects/santi020k`. It distinguishes an additive pilot from a production cutover: no pilot may
 remove its existing login or recovery path until email delivery, browser passkeys, revocation, and recovery have been

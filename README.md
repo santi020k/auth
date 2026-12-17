@@ -158,6 +158,7 @@ Copyright 2026 [Santiago Molina](https://santi020k.com). Licensed under MIT.
 | [`@santi020k/auth-cloudflare`](packages/auth-cloudflare/README.md) | Focused installation and usage reference.       |
 | [Upgrade guide](docs/upgrading.md)                                 | Consumer steps between releases.                |
 | [Road to v1](docs/product-plan.md#v09-to-v1)                       | v0.9 scope and evidence needed for stability.   |
+| [v1 contract](docs/v1-contract.md)                                 | Proposed stable surface and support policy.     |
 | [Documentation](docs)                                              | Project reference and operating guides.         |
 | [Repository guide](AGENTS.md)                                      | Architecture, conventions, and required checks. |
 
