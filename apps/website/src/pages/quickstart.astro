@@ -1,19 +1,94 @@
 ---
-import { Anchor, CodeTabs } from "@santi020k/lumen-astro";
+import {
+  Accordion,
+  ButtonLink,
+  Callout,
+  CodeTabs,
+  DescriptionDetail,
+  DescriptionItem,
+  Descriptions,
+  DescriptionTerm,
+  FeatureGrid,
+  FeatureGridItem,
+  Icon,
+  Steps,
+  StepsItem,
+} from "@santi020k/lumen-astro";
 
-import BaseLayout from "../layouts/BaseLayout.astro";
+import DocsSection from "../components/DocsSection.astro";
+import ResourceGrid from "../components/ResourceGrid.astro";
+import DocsLayout from "../layouts/DocsLayout.astro";
 import { packageVersion } from "../lib/package-version";
 import { quickstartPage, quickstartStructuredData } from "../lib/seo";
 
 const sections = [
-  { href: "#playground", label: "Try the playground" },
-  { href: "#install", label: "Install and migrate" },
-  { href: "#server", label: "Configure the Worker" },
-  { href: "#browser", label: "Connect the browser" },
-  { href: "#sessions", label: "Use the session" },
-  { href: "#troubleshoot", label: "Troubleshoot" },
-  { href: "#verify", label: "Verify and roll out" },
+  { href: "#playground", index: "00", label: "Try the playground" },
+  { href: "#install", index: "01", label: "Install and migrate" },
+  { href: "#server", index: "02", label: "Configure the Worker" },
+  { href: "#browser", index: "03", label: "Connect the browser" },
+  { href: "#sessions", index: "04", label: "Use the session" },
+  { href: "#troubleshoot", index: "05", label: "Troubleshoot" },
+  { href: "#verify", index: "06", label: "Verify and roll out" },
 ];
+
+const summary = {
+  items: [
+    { label: "Runtime", value: "Hono on Cloudflare Workers" },
+    { label: "Storage", value: "Your app’s own D1 database, bound as AUTH_DB" },
+    { label: "Local tools", value: "Node.js 22.23.4 or later and pnpm 12.6.0" },
+  ],
+  title: "Before you start",
+} as const;
+
+const rollout = [
+  {
+    text: "Verify email delivery, code expiry, rejected origins, and sign-out against your staging app.",
+    title: "Rehearse on staging",
+  },
+  { text: "Register and use a passkey in a browser on the final HTTPS origin.", title: "Use the final origin" },
+  {
+    text: "Rehearse recovery and rollback with the previous login or package version available.",
+    title: "Keep a way back",
+  },
+] as const;
+
+const resources = [
+  {
+    description: "Per-application migration, secret, origin, passkey, and recovery requirements.",
+    href: "https://github.com/santi020k/auth/blob/main/docs/consumer-integration.md",
+    icon: "list-checks",
+    title: "Consumer rollout checklist",
+  },
+  {
+    description: "Supported versions and how to report a vulnerability privately.",
+    href: "https://github.com/santi020k/auth/blob/main/SECURITY.md",
+    icon: "shield-check",
+    title: "Security reporting",
+  },
+] as const;
+
+const scenarios = [
+  {
+    icon: "mail",
+    title: "Email code",
+    text: "Generate a code for the sample account, verify it, and inspect the session response.",
+  },
+  {
+    icon: "key-round",
+    title: "Passkey",
+    text: "Add a passkey, sign out, then sign back in with your device prompt.",
+  },
+  {
+    icon: "server",
+    title: "Machine credential",
+    text: "Compare the HTTP 401 and HTTP 200 responses in the credential check.",
+  },
+  {
+    icon: "bot",
+    title: "Agent access",
+    text: "Connect a local MCP client, approve access, and revoke its grant from the playground.",
+  },
+] as const;
 
 const playground = [
   {
@@ -164,238 +239,225 @@ const sessions = [
 ] as const;
 ---
 
-<BaseLayout page={quickstartPage} structuredData={quickstartStructuredData}>
-  <section class="docs-hero signature-frame" aria-labelledby="quickstart-title">
-    <div>
-      <h1 id="quickstart-title">Cloudflare quickstart</h1>
-      <p>Add email-code and passkey sign-in to a Hono Worker with an application-owned D1 database.</p>
-    </div>
-  </section>
+<DocsLayout
+  description="Add email-code and passkey sign-in to a Hono Worker with an application-owned D1 database."
+  next={{ href: "/packages", title: "Package guide" }}
+  page={quickstartPage}
+  previous={{ href: "/", title: "Overview" }}
+  sections={sections}
+  source="apps/website/src/pages/quickstart.astro"
+  structuredData={quickstartStructuredData}
+  summary={summary}
+  title="Cloudflare quickstart"
+>
+  <Fragment slot="actions">
+    <ButtonLink href="#playground" showArrow>
+      Start with the playground
+    </ButtonLink>
+    <ButtonLink href="#install" variant="outline">
+      Install in your Worker
+    </ButtonLink>
+  </Fragment>
 
-  <div class="docs-layout">
-    <aside class="docs-nav">
-      <p>On this page</p>
-      <Anchor activationOffset={128} items={sections} />
-    </aside>
-    <div class="docs-content">
-      <section id="playground" aria-labelledby="playground-title">
-        <h2 id="playground-title">Try the playground</h2>
-        <p>Run the example Worker and its local D1 database with Node.js 22.23.4 or later and pnpm 12.6.0.</p>
-        <CodeTabs ariaLabel="Run the Auth playground" items={playground} theme="lumen" />
-        <p>
-          Once the Worker is running, open the playground at
-          <a href="http://localhost:8793" target="_blank" rel="noopener noreferrer">
-            localhost:8793
-          </a>
-          .
-        </p>
-        <ul>
-          <li>
-            <strong>Email code.</strong> Generate a code for the sample account, verify it, and inspect the session
-            response.
-          </li>
-          <li>
-            <strong>Passkey.</strong> Add a passkey, sign out, then sign back in with your device prompt.
-          </li>
-          <li>
-            <strong>Machine credential.</strong> Compare the HTTP 401 and HTTP 200 responses in the credential check.
-          </li>
-          <li>
-            <strong>Agent access.</strong> Connect a local MCP client, approve access, and revoke its grant from the
-            playground.
-          </li>
-        </ul>
-        <p>
-          Read the
-          <a
-            href="https://github.com/santi020k/auth/tree/main/apps/playground#scenarios"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            scenario guide and source examples
-          </a>
-          for steps, expected results, and the package APIs behind each flow.
-        </p>
-      </section>
+  <DocsSection id="playground" kicker="00 / Playground" title="Try the playground">
+    <p>Run the example Worker and its local D1 database with Node.js 22.23.4 or later and pnpm 12.6.0.</p>
+    <CodeTabs ariaLabel="Run the Auth playground" items={playground} theme="lumen" />
+    <p>
+      Once the Worker is running, open the playground at{" "}
+      <a href="http://localhost:8793" target="_blank" rel="noopener noreferrer">
+        localhost:8793
+      </a>
+      . Each scenario exercises one flow end to end:
+    </p>
+    <FeatureGrid class="guide-scenarios" columns={2} variant="card">
+      {scenarios.map(({ icon, text, title }) => (
+        <FeatureGridItem description={text} title={title}>
+          <Icon slot="icon" name={icon} />
+        </FeatureGridItem>
+      ))}
+    </FeatureGrid>
+    <p>
+      Read the{" "}
+      <a
+        href="https://github.com/santi020k/auth/tree/main/apps/playground#scenarios"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        scenario guide and source examples
+      </a>{" "}
+      for steps, expected results, and the package APIs behind each flow.
+    </p>
+  </DocsSection>
 
-      <section id="install" aria-labelledby="install-title">
-        <h2 id="install-title">Install and migrate</h2>
-        <p>
-          Start in your Hono Worker project. Enable <code>nodejs_compat</code> in Wrangler and bind your app's D1
-          database as <code>AUTH_DB</code>. Pin the Auth packages to the same release and use your project's next unused
-          migration filename. See the
-          <a
-            href="https://developers.cloudflare.com/d1/reference/migrations/"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            D1 migrations guide
-          </a>
-          for configuring the binding and migration directory.
-        </p>
-        <CodeTabs ariaLabel="Install Auth and generate a migration" items={installation} theme="lumen" />
-        <p>
-          Review and commit the generated SQL in the consumer repository, then apply it locally with
-          <code>pnpm exec wrangler d1 migrations apply AUTH_DB --local</code>. If you generate SQL with
-          <code>--prefix</code>, pass the same value as <code>tablePrefix</code> in the Worker.
-        </p>
-        <p>
-          For an existing integration, check the{" "}
-          <a
-            href="https://github.com/santi020k/auth/blob/main/docs/upgrading.md"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            upgrade guide
-          </a>
-          and compare your app-owned schema before generating any upgrade SQL.
-        </p>
-      </section>
+  <DocsSection id="install" kicker="01 / Install" title="Install and migrate">
+    <p>
+      Start in your Hono Worker project. Enable <code>nodejs_compat</code> in Wrangler and bind your app's D1 database
+      as <code>AUTH_DB</code>. Pin the Auth packages to the same release and use your project's next unused migration
+      filename. See the{" "}
+      <a href="https://developers.cloudflare.com/d1/reference/migrations/" target="_blank" rel="noopener noreferrer">
+        D1 migrations guide
+      </a>{" "}
+      for configuring the binding and migration directory.
+    </p>
+    <CodeTabs ariaLabel="Install Auth and generate a migration" items={installation} theme="lumen" />
+    <p>
+      Review and commit the generated SQL in the consumer repository, then apply it locally with{" "}
+      <code>pnpm exec wrangler d1 migrations apply AUTH_DB --local</code>. If you generate SQL with{" "}
+      <code>--prefix</code>, pass the same value as <code>tablePrefix</code> in the Worker.
+    </p>
+    <Callout>
+      <strong>Upgrading an existing integration?</strong>
+      <p>
+        Check the{" "}
+        <a
+          href="https://github.com/santi020k/auth/blob/main/docs/upgrading.md"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          upgrade guide
+        </a>{" "}
+        and compare your app-owned schema before generating any upgrade SQL.
+      </p>
+    </Callout>
+  </DocsSection>
 
-      <section id="server" aria-labelledby="server-title">
-        <h2 id="server-title">Configure the Worker</h2>
-        <p>
-          Set <code>AUTH_BASE_URL</code> and <code>SITE_URL</code> to your Worker origin for this same-origin example.
-          Use the exact scheme, hostname, and port. Set <code>OWNER_EMAIL</code> to the approved account and supply a
-          unique <code>AUTH_SECRET</code> through your app's secret manager. Replace the sample cookie prefix with one
-          specific to your app. Implement <code>sendLoginCode</code> with your transactional email provider.
-        </p>
-        <CodeTabs ariaLabel="Hono authentication setup" items={server} theme="lumen" />
-        <p>
-          To run locally, set both origins to <code>http://localhost:8787</code> and start
-          <code>pnpm exec wrangler dev --port 8787</code>. Before sign-in, <code>GET /api/account</code> returns
-          <code>401</code>. After sign-in, the route reads the session from the request headers and returns the
-          signed-in email. Apply your own permissions before returning app data.
-        </p>
-        <p>
-          Use the <a href="/multi-user">multi-user guide</a> when a member directory owns access. Use
-          <a href="/packages#machine">machine credentials</a> for unattended automation.
-        </p>
-      </section>
+  <DocsSection id="server" kicker="02 / Server" title="Configure the Worker">
+    <p>
+      Set <code>AUTH_BASE_URL</code> and <code>SITE_URL</code> to your Worker origin for this same-origin example. Use
+      the exact scheme, hostname, and port. Set <code>OWNER_EMAIL</code> to the approved account and supply a unique{" "}
+      <code>AUTH_SECRET</code> through your app's secret manager. Replace the sample cookie prefix with one specific to
+      your app. Implement <code>sendLoginCode</code> with your transactional email provider.
+    </p>
+    <CodeTabs ariaLabel="Hono authentication setup" items={server} theme="lumen" />
+    <p>
+      To run locally, set both origins to <code>http://localhost:8787</code> and start{" "}
+      <code>pnpm exec wrangler dev --port 8787</code>. Before sign-in, <code>GET /api/account</code> returns{" "}
+      <code>401</code>. After sign-in, the route reads the session from the request headers and returns the signed-in
+      email. Apply your own permissions before returning app data.
+    </p>
+    <p>
+      Use the <a href="/multi-user">multi-user guide</a> when a member directory owns access. Use{" "}
+      <a href="/packages#machine">machine credentials</a> for unattended automation.
+    </p>
+  </DocsSection>
 
-      <section id="browser" aria-labelledby="browser-title">
-        <h2 id="browser-title">Connect the browser</h2>
-        <p>
-          Bind these functions to separate form or button handlers. Keep <code>code</code> as text so it can start with
-          zero. Display the returned message in your UI and replace <code>/account</code> with your signed-in page. For
-          passkey enrollment, call <code>auth.addPasskey(&#123; name: "My device" &#125;)</code> from an authenticated
-          settings page.
-        </p>
-        <CodeTabs ariaLabel="Browser sign-in and passkey helpers" items={browser} theme="lumen" />
-        <p>
-          For a separate browser and API origin, see the
-          <a
-            href="https://github.com/santi020k/auth/blob/main/docs/consumer-integration.md#observatory-shape"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            split-origin example
-          </a>
-          .
-        </p>
-      </section>
+  <DocsSection id="browser" kicker="03 / Browser" title="Connect the browser">
+    <p>
+      Bind these functions to separate form or button handlers. Keep <code>code</code> as text so it can start with
+      zero. Display the returned message in your UI and replace <code>/account</code> with your signed-in page. For
+      passkey enrollment, call <code>auth.addPasskey(&#123; name: "My device" &#125;)</code> from an authenticated
+      settings page.
+    </p>
+    <CodeTabs ariaLabel="Browser sign-in and passkey helpers" items={browser} theme="lumen" />
+    <p>
+      For a separate browser and API origin, see the{" "}
+      <a
+        href="https://github.com/santi020k/auth/blob/main/docs/consumer-integration.md#observatory-shape"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        split-origin example
+      </a>
+      .
+    </p>
+  </DocsSection>
 
-      <section id="sessions" aria-labelledby="sessions-title">
-        <h2 id="sessions-title">Use the session</h2>
-        <p>
-          <strong>Where do I save the token?</strong> The browser takes care of it. After email-code or passkey sign-in,
-          the Worker creates a session in your app’s D1 database and sets a signed <code>HttpOnly</code> cookie for the
-          API host. The browser sends it automatically on eligible requests. Leave the token out of browser storage,
-          URLs and <code>Authorization</code> headers. The email code is only for verification.
-        </p>
-        <p>
-          These examples use the <code>auth</code> helper from <a href="#browser">Connect the browser</a>. They also
-          work after a Lumen sign-in form redirects to your app. Create the helper in browser code with the same API
-          origin and base path as the form. Replace <code>/sign-in</code> with your login route.
-        </p>
-        <CodeTabs ariaLabel="Using a browser session" items={sessions} theme="lumen" />
-        <ul>
-          <li>
-            <strong>On page load.</strong> Call <code>loadIdentity()</code> to show the signed-in email or the sign-in
-            form. If the request fails, display the message and offer a retry. A successful result with
-            <code>data: null</code> means there is no active session.
-          </li>
-          <li>
-            <strong>For protected data.</strong> Call <code>loadAccount()</code> directly. The
-            <a href="#server">Worker route</a> checks <code>resolveSession</code> on each request. It returns
-            <code>401</code> when the session expires or is revoked. Handle network failures separately and show a retry
-            action. If your API returns <code>403</code>, check the user’s permissions.
-          </li>
-          <li>
-            <strong>On sign-out.</strong> Call <code>signOut(clearAccountCache)</code> with your app’s cache cleanup
-            function. Show the returned error if it fails. On success, clear any cached account data before navigating
-            back to sign-in.
-          </li>
-        </ul>
-        <h3>When the API uses a separate subdomain</h3>
-        <p>
-          For a site at <code>https://app.example.com</code>, set the helper’s <code>baseURL</code> to
-          <code>https://api.example.com</code> and fetch <code>https://api.example.com/api/account</code> with
-          <code>credentials: "include"</code>. Allow credentialed requests from the exact site origin on both the Auth
-          and account routes. The cookie stays on the API host.
-        </p>
-        <h3>Manage other devices</h3>
-        <p>
-          Call <code>auth.listSessions()</code> to show active sessions. Pass the selected session’s
-          <code>id</code> to <code>auth.revokeSession(id)</code> with the same helper instance. The helper keeps the
-          underlying tokens in memory. Use <code>auth.revokeOtherSessions()</code> to keep this device signed in or{" "}
-          <code>auth.revokeAllSessions()</code> to sign out everywhere. Check <code>result.ok</code> before updating the
-          UI.
-        </p>
-        <p>
-          For a native app that needs bearer tokens, follow the
-          <a
-            href="https://github.com/santi020k/auth/tree/main/packages/auth-client#native-clients"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            native token store guide
-          </a>
-          . For unattended jobs, use <a href="/packages#machine">scoped machine credentials</a>.
-        </p>
-      </section>
+  <DocsSection id="sessions" kicker="04 / Sessions" title="Use the session">
+    <Callout>
+      <strong>Where do I save the token?</strong>
+      <p>
+        The browser takes care of it. After email-code or passkey sign-in, the Worker creates a session in your app’s D1
+        database and sets a signed <code>HttpOnly</code> cookie for the API host. The browser sends it automatically on
+        eligible requests. Leave the token out of browser storage, URLs and <code>Authorization</code> headers. The
+        email code is only for verification.
+      </p>
+    </Callout>
+    <p>
+      These examples use the <code>auth</code> helper from <a href="#browser">Connect the browser</a>. They also work
+      after a Lumen sign-in form redirects to your app. Create the helper in browser code with the same API origin and
+      base path as the form. Replace <code>/sign-in</code> with your login route.
+    </p>
+    <CodeTabs ariaLabel="Using a browser session" items={sessions} theme="lumen" />
+    <Descriptions class="guide-descriptions">
+      <DescriptionItem>
+        <DescriptionTerm>On page load</DescriptionTerm>
+        <DescriptionDetail>
+          Call <code>loadIdentity()</code> to show the signed-in email or the sign-in form. If the request fails,
+          display the message and offer a retry. A successful result with <code>data: null</code> means there is no
+          active session.
+        </DescriptionDetail>
+      </DescriptionItem>
+      <DescriptionItem>
+        <DescriptionTerm>For protected data</DescriptionTerm>
+        <DescriptionDetail>
+          Call <code>loadAccount()</code> directly. The <a href="#server">Worker route</a> checks{" "}
+          <code>resolveSession</code> on each request. It returns <code>401</code> when the session expires or is
+          revoked. Handle network failures separately and show a retry action. If your API returns <code>403</code>,
+          check the user’s permissions.
+        </DescriptionDetail>
+      </DescriptionItem>
+      <DescriptionItem>
+        <DescriptionTerm>On sign-out</DescriptionTerm>
+        <DescriptionDetail>
+          Call <code>signOut(clearAccountCache)</code> with your app’s cache cleanup function. Show the returned error
+          if it fails. On success, clear any cached account data before navigating back to sign-in.
+        </DescriptionDetail>
+      </DescriptionItem>
+    </Descriptions>
+    <h3>When the API uses a separate subdomain</h3>
+    <p>
+      For a site at <code>https://app.example.com</code>, set the helper’s <code>baseURL</code> to{" "}
+      <code>https://api.example.com</code> and fetch <code>https://api.example.com/api/account</code> with{" "}
+      <code>credentials: "include"</code>. Allow credentialed requests from the exact site origin on both the Auth and
+      account routes. The cookie stays on the API host.
+    </p>
+    <h3>Manage other devices</h3>
+    <p>
+      Call <code>auth.listSessions()</code> to show active sessions. Pass the selected session’s <code>id</code> to{" "}
+      <code>auth.revokeSession(id)</code> with the same helper instance. The helper keeps the underlying tokens in
+      memory. Use <code>auth.revokeOtherSessions()</code> to keep this device signed in or{" "}
+      <code>auth.revokeAllSessions()</code> to sign out everywhere. Check <code>result.ok</code> before updating the UI.
+    </p>
+    <p>
+      For a native app that needs bearer tokens, follow the{" "}
+      <a
+        href="https://github.com/santi020k/auth/tree/main/packages/auth-client#native-clients"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        native token store guide
+      </a>
+      . For unattended jobs, use <a href="/packages#machine">scoped machine credentials</a>.
+    </p>
+  </DocsSection>
 
-      <section id="troubleshoot" aria-labelledby="troubleshoot-title">
-        <h2 id="troubleshoot-title">Troubleshoot</h2>
-        <dl>
-          <dt>
-            <strong>D1 reports a missing table</strong>
-          </dt>
-          <dd>Check the binding, applied migration, and table prefix for the environment the Worker is using.</dd>
-          <dt>
-            <strong>A code request succeeds but no email arrives</strong>
-          </dt>
-          <dd>Confirm the account is approved and check your provider's delivery events.</dd>
-          <dt>
-            <strong>Passkey registration fails after changing hostnames</strong>
-          </dt>
-          <dd>
-            Check <code>SITE_URL</code> against the browser origin and register a passkey on the intended hostname.
-          </dd>
-        </dl>
-      </section>
-
-      <section id="verify" aria-labelledby="verify-title">
-        <h2 id="verify-title">Verify and roll out</h2>
-        <ol>
-          <li>Verify email delivery, code expiry, rejected origins, and sign-out against your staging app.</li>
-          <li>Register and use a passkey in a browser on the final HTTPS origin.</li>
-          <li>Rehearse recovery and rollback with the previous login or package version available.</li>
-        </ol>
+  <DocsSection id="troubleshoot" kicker="05 / Reference" title="Troubleshoot">
+    <Accordion class="guide-faq" icon="plus" variant="hairline">
+      <details>
+        <summary>D1 reports a missing table</summary>
+        <p>Check the binding, applied migration, and table prefix for the environment the Worker is using.</p>
+      </details>
+      <details>
+        <summary>A code request succeeds but no email arrives</summary>
+        <p>Confirm the account is approved and check your provider's delivery events.</p>
+      </details>
+      <details>
+        <summary>Passkey registration fails after changing hostnames</summary>
         <p>
-          <a
-            href="https://github.com/santi020k/auth/blob/main/docs/consumer-integration.md"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Consumer rollout checklist
-          </a>
-          ·{" "}
-          <a href="https://github.com/santi020k/auth/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">
-            Security reporting
-          </a>
+          Check <code>SITE_URL</code> against the browser origin and register a passkey on the intended hostname.
         </p>
-      </section>
-    </div>
-  </div>
-</BaseLayout>
+      </details>
+    </Accordion>
+  </DocsSection>
+
+  <DocsSection id="verify" kicker="06 / Rollout" title="Verify and roll out">
+    <Steps layout="rail">
+      {rollout.map(({ text, title }) => (
+        <StepsItem title={title}>
+          <p>{text}</p>
+        </StepsItem>
+      ))}
+    </Steps>
+    <ResourceGrid resources={resources} />
+  </DocsSection>
+</DocsLayout>

@@ -1,8 +1,19 @@
 ---
-import { Anchor, Badge, ButtonLink, Card, CodeTabs } from "@santi020k/lumen-astro";
+import {
+  Badge,
+  ButtonLink,
+  Callout,
+  CodeTabs,
+  FeatureGrid,
+  FeatureGridItem,
+  Link,
+  Table,
+} from "@santi020k/lumen-astro";
 
 import honoPackage from "../../../../packages/auth-hono/package.json" with { type: "json" };
-import BaseLayout from "../layouts/BaseLayout.astro";
+import DocsSection from "../components/DocsSection.astro";
+import ResourceGrid from "../components/ResourceGrid.astro";
+import DocsLayout from "../layouts/DocsLayout.astro";
 import { packageVersion } from "../lib/package-version";
 import { packagesPage, packagesStructuredData } from "../lib/seo";
 
@@ -35,6 +46,32 @@ const capabilities = [
     "Apply the OAuth and session revocation migrations. Test browser consent and disconnect.",
   ],
 ] as const;
+
+const summary = {
+  items: [
+    { label: "Versioned together", value: `One fixed v${packageVersion} release group` },
+    { label: "State stays local", value: "No shared users, cookies, D1, passkeys, or recovery authority" },
+    { label: "Public API", value: "Pre-v1 contracts with explicit migration notes" },
+  ],
+  title: "Release contract",
+} as const;
+
+const resources = [
+  {
+    description: "Per-application migration, secret, origin, passkey, and recovery requirements.",
+    href: "https://github.com/santi020k/auth/blob/main/docs/consumer-integration.md",
+    icon: "list-checks",
+    title: "Open the integration checklist",
+  },
+  {
+    description: "Move an integrated application to a newer release.",
+    href: "https://github.com/santi020k/auth/blob/main/docs/upgrading.md",
+    icon: "git-branch",
+    title: "Upgrade guide",
+  },
+] as const;
+
+const statusVariant = { Core: "success", "Opt-in": "secondary", Preview: "warning" } as const;
 
 const installExamples = [
   {
@@ -132,222 +169,149 @@ const packages = [
 ] as const;
 ---
 
-<BaseLayout page={packagesPage} structuredData={packagesStructuredData}>
-  <section class="docs-hero signature-frame" aria-labelledby="packages-title">
-    <div>
-      <div class="hero-meta" aria-label="Release status">
-        <Badge variant="outline">v{packageVersion}</Badge>
-        <span>Eight focused packages</span>
-      </div>
-      <h1 id="packages-title">Install only the authentication boundary you own.</h1>
-      <p>
-        The workspace separates browser, server, machine, migration, delivery, recovery, and test responsibilities while
-        keeping every consumer’s identities and secrets independent.
-      </p>
-      <div class="hero-actions">
-        <ButtonLink href="#choose" variant="unstyled" class="action-primary" showArrow>
-          Choose packages
-        </ButtonLink>
-        <ButtonLink href="#machine" variant="unstyled" class="action-secondary" showArrow>
-          Secure automation
-        </ButtonLink>
-      </div>
-    </div>
-    <aside>
-      <Card class="docs-summary" variant="muted">
-        <p class="card-kicker">Release contract</p>
-        <dl class="docs-definition-list">
-          <div>
-            <dt>Versioned together</dt>
-            <dd>One fixed v{packageVersion} release group</dd>
-          </div>
-          <div>
-            <dt>State stays local</dt>
-            <dd>No shared users, cookies, D1, passkeys, or recovery authority</dd>
-          </div>
-          <div>
-            <dt>Public API</dt>
-            <dd>Pre-v1 contracts with explicit migration notes</dd>
-          </div>
-        </dl>
-      </Card>
-    </aside>
-  </section>
+<DocsLayout
+  description="The workspace separates browser, server, machine, migration, delivery, recovery, and test responsibilities while keeping every consumer’s identities and secrets independent."
+  next={{ href: "/multi-user", title: "Multi-user authentication" }}
+  page={packagesPage}
+  previous={{ href: "/quickstart", title: "Cloudflare quickstart" }}
+  sections={sections}
+  source="apps/website/src/pages/packages.astro"
+  structuredData={packagesStructuredData}
+  summary={summary}
+  title="Install only the authentication boundary you own."
+>
+  <Fragment slot="meta">
+    <Badge variant="outline">v{packageVersion}</Badge>
+    <span>Eight focused packages</span>
+  </Fragment>
+  <Fragment slot="actions">
+    <ButtonLink href="#choose" showArrow>
+      Choose packages
+    </ButtonLink>
+    <ButtonLink href="#machine" variant="outline">
+      Secure automation
+    </ButtonLink>
+  </Fragment>
 
-  <div class="docs-layout">
-    <aside class="docs-nav">
-      <p>On this page</p>
-      <Anchor activationOffset={128} items={sections} />
-    </aside>
-
-    <div class="docs-content">
-      <section id="capabilities" aria-labelledby="capabilities-title">
-        <p class="docs-kicker">01 / Compatibility</p>
-        <h2 id="capabilities-title">Capabilities and support</h2>
-        <p>
-          Run the server on Cloudflare Workers with an app-owned D1 database. The packages require Node.js{" "}
-          <code>{honoPackage.engines.node}</code>. The HTTP adapter supports Hono{" "}
-          <code>{honoPackage.peerDependencies.hono}</code>.
-        </p>
-        <div class="comparison-table">
-          <table aria-label="Capability status">
-            <thead>
-              <tr>
-                <th scope="col">Capability</th>
-                <th scope="col">Status</th>
-                <th scope="col">Before rollout</th>
-              </tr>
-            </thead>
-            <tbody>
-              {capabilities.map(([name, status, requirement]) => (
-                <tr>
-                  <th scope="row">{name}</th>
-                  <td>{status}</td>
-                  <td>{requirement}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p>
-          Before v1, even core APIs can change in a minor release. Review the{" "}
-          <a href="https://github.com/santi020k/auth/releases" target="_blank" rel="noopener noreferrer">
-            release notes
-          </a>{" "}
-          and the{" "}
-          <a
-            href="https://github.com/santi020k/auth/blob/main/docs/upgrading.md"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            upgrade guide
-          </a>{" "}
-          before changing versions.
-        </p>
-        <p>
-          Only the latest published release of <code>auth-cloudflare</code> and the <code>main</code> branch receive
-          security fixes.{" "}
-          <a href="https://github.com/santi020k/auth/security/advisories/new" target="_blank" rel="noopener noreferrer">
-            Report a vulnerability privately
-          </a>{" "}
-          and remove credentials and account data from your report.
-        </p>
-      </section>
-
-      <section id="choose" aria-labelledby="choose-title">
-        <p class="docs-kicker">02 / Package map</p>
-        <h2 id="choose-title">Responsibility is the package boundary.</h2>
-        <div class="package-guide-grid">
-          {packages.map(([name, responsibility, description], index) => (
-            <article class="package-guide-card">
-              <div class="package-guide-meta">
-                <span class="feature-index">{String(index + 1).padStart(2, "0")}</span>
-                <span>{responsibility}</span>
-              </div>
-              <h3>@santi020k/{name}</h3>
-              <p>{description}</p>
-              <ButtonLink
-                href={`https://github.com/santi020k/auth/blob/main/packages/${name}/README.md`}
-                newTab
-                variant="unstyled"
-                class="action-secondary"
-                ariaLabel={`Package reference for ${name}`}
-                showArrow
-              >
-                Package reference
-              </ButtonLink>
-            </article>
+  <DocsSection id="capabilities" kicker="01 / Compatibility" title="Capabilities and support">
+    <p>
+      Run the server on Cloudflare Workers with an app-owned D1 database. The packages require Node.js{" "}
+      <code>{honoPackage.engines.node}</code>. The HTTP adapter supports Hono{" "}
+      <code>{honoPackage.peerDependencies.hono}</code>.
+    </p>
+    <Table class="guide-table" layout="records">
+      <table aria-label="Capability status">
+        <thead>
+          <tr>
+            <th scope="col">Capability</th>
+            <th scope="col">Status</th>
+            <th scope="col">Before rollout</th>
+          </tr>
+        </thead>
+        <tbody>
+          {capabilities.map(([name, status, requirement]) => (
+            <tr>
+              <th class="ui-table__cell--title" scope="row">
+                {name}
+              </th>
+              <td class="ui-table__cell--trailing">
+                <Badge variant={statusVariant[status]} dot>
+                  {status}
+                </Badge>
+              </td>
+              <td class="ui-table__cell--meta">{requirement}</td>
+            </tr>
           ))}
-        </div>
-      </section>
+        </tbody>
+      </table>
+    </Table>
+    <p>
+      Before v1, even core APIs can change in a minor release. Review the{" "}
+      <a href="https://github.com/santi020k/auth/releases" target="_blank" rel="noopener noreferrer">
+        release notes
+      </a>{" "}
+      and the{" "}
+      <a href="https://github.com/santi020k/auth/blob/main/docs/upgrading.md" target="_blank" rel="noopener noreferrer">
+        upgrade guide
+      </a>{" "}
+      before changing versions.
+    </p>
+    <Callout>
+      <strong>Security fixes</strong>
+      <p>
+        Only the latest published release of <code>auth-cloudflare</code> and the <code>main</code> branch receive
+        security fixes.{" "}
+        <a href="https://github.com/santi020k/auth/security/advisories/new" target="_blank" rel="noopener noreferrer">
+          Report a vulnerability privately
+        </a>{" "}
+        and remove credentials and account data from your report.
+      </p>
+    </Callout>
+  </DocsSection>
 
-      <section id="install" aria-labelledby="install-title">
-        <p class="docs-kicker">03 / Install</p>
-        <h2 id="install-title">Compose the smallest useful set.</h2>
-        <p>Pin every Auth package in your application to the same exact version.</p>
-        <CodeTabs
-          ariaLabel="Package installation by responsibility"
-          items={installExamples}
-          theme="lumen"
-          wrap={false}
-        />
-      </section>
-
-      <section id="machine" aria-labelledby="machine-title">
-        <p class="docs-kicker">04 / Machine credentials</p>
-        <h2 id="machine-title">Expire, scope, rotate, and observe every automation client.</h2>
-        <p>
-          Machine credentials require an expiry and explicit scopes. Persist only the returned digest record, deliver
-          the raw token once through a secret manager, and use redacted events for consumer-owned auditing.
-        </p>
-        <CodeTabs ariaLabel="Machine credential lifecycle" items={machineExample} theme="lumen" />
-        <p>
-          Resolve one credential asynchronously from the consumer’s store, or pass an isolated inventory. Use{" "}
-          <code>revokeMachineCredential</code> for idempotent revocation and <code>rotateMachineCredential</code> with
-          an explicit retirement time. The consumer persists the returned records and delivers each replacement token
-          through its secret manager.
-        </p>
-      </section>
-
-      <section id="maintenance" aria-labelledby="maintenance-title">
-        <p class="docs-kicker">05 / Operations</p>
-        <h2 id="maintenance-title">Bound persistent rate-limit storage.</h2>
-        <p>
-          D1 rate limits survive Worker restarts. Call <code>pruneRateLimits</code> from an app-owned scheduled handler;
-          the default retains 24 hours and never changes schemas implicitly.
-        </p>
-        <CodeTabs ariaLabel="Rate-limit retention maintenance" items={maintenanceExample} theme="lumen" />
-      </section>
-
-      <section id="rollout" aria-labelledby="rollout-title">
-        <p class="docs-kicker">06 / Consumer rollout</p>
-        <h2 id="rollout-title">Publication and product cutover are separate decisions.</h2>
-        <p>
-          Public packages can be installed without sharing identity state. Each product still owns its additive
-          migration, compatibility window, delivery, browser passkeys, recovery, rollback, and final authorization.
-        </p>
-        <ButtonLink
-          href="https://github.com/santi020k/auth/blob/main/docs/consumer-integration.md"
-          newTab
-          variant="unstyled"
-          class="action-primary"
-          showArrow
+  <DocsSection id="choose" kicker="02 / Package map" title="Responsibility is the package boundary.">
+    <FeatureGrid class="package-grid" columns={2} variant="card">
+      {packages.map(([name, responsibility, description], index) => (
+        <FeatureGridItem
+          description={description}
+          index={String(index + 1).padStart(2, "0")}
+          title={`@santi020k/${name}`}
         >
-          Open the integration checklist
-        </ButtonLink>
-      </section>
-    </div>
-  </div>
-</BaseLayout>
+          <div class="package-grid__footer">
+            <Badge variant="secondary">{responsibility}</Badge>
+            <Link
+              aria-label={`Package reference for ${name}`}
+              href={`https://github.com/santi020k/auth/blob/main/packages/${name}/README.md`}
+              newTab
+            >
+              Package reference
+            </Link>
+          </div>
+        </FeatureGridItem>
+      ))}
+    </FeatureGrid>
+  </DocsSection>
 
-<style>
-  @media (max-width: 42rem) {
-    #capabilities table {
-      min-width: 0;
-    }
-    #capabilities thead {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-    #capabilities tbody tr {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      gap: 0.35rem 1rem;
-      padding: 1rem 0;
-    }
-    #capabilities tbody tr + tr {
-      border-top: 1px solid hsl(var(--line));
-    }
-    #capabilities tbody :is(th, td) {
-      border: 0;
-      padding: 0;
-    }
-    #capabilities td:last-child {
-      grid-column: 1 / -1;
-      color: hsl(var(--ink-soft));
-    }
-  }
-</style>
+  <DocsSection id="install" kicker="03 / Install" title="Compose the smallest useful set.">
+    <p>Pin every Auth package in your application to the same exact version.</p>
+    <CodeTabs ariaLabel="Package installation by responsibility" items={installExamples} theme="lumen" wrap={false} />
+  </DocsSection>
+
+  <DocsSection
+    id="machine"
+    kicker="04 / Machine credentials"
+    title="Expire, scope, rotate, and observe every automation client."
+  >
+    <p>
+      Machine credentials require an expiry and explicit scopes. Persist only the returned digest record, deliver the
+      raw token once through a secret manager, and use redacted events for consumer-owned auditing.
+    </p>
+    <CodeTabs ariaLabel="Machine credential lifecycle" items={machineExample} theme="lumen" />
+    <p>
+      Resolve one credential asynchronously from the consumer’s store, or pass an isolated inventory. Use{" "}
+      <code>revokeMachineCredential</code> for idempotent revocation and <code>rotateMachineCredential</code> with an
+      explicit retirement time. The consumer persists the returned records and delivers each replacement token through
+      its secret manager.
+    </p>
+  </DocsSection>
+
+  <DocsSection id="maintenance" kicker="05 / Operations" title="Bound persistent rate-limit storage.">
+    <p>
+      D1 rate limits survive Worker restarts. Call <code>pruneRateLimits</code> from an app-owned scheduled handler; the
+      default retains 24 hours and never changes schemas implicitly.
+    </p>
+    <CodeTabs ariaLabel="Rate-limit retention maintenance" items={maintenanceExample} theme="lumen" />
+  </DocsSection>
+
+  <DocsSection
+    id="rollout"
+    kicker="06 / Consumer rollout"
+    title="Publication and product cutover are separate decisions."
+  >
+    <p>
+      Public packages can be installed without sharing identity state. Each product still owns its additive migration,
+      compatibility window, delivery, browser passkeys, recovery, rollback, and final authorization.
+    </p>
+    <ResourceGrid resources={resources} />
+  </DocsSection>
+</DocsLayout>

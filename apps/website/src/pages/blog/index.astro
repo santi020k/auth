@@ -1,61 +1,127 @@
 ---
-import { ButtonLink, Card } from "@santi020k/lumen-astro";
+import { Avatar, Badge, ButtonLink, Card, Container, FormattedDate, Icon, SectionHeader } from "@santi020k/lumen-astro";
 
+import BlogCover from "../../components/BlogCover.astro";
+import GuideGrid from "../../components/GuideGrid.astro";
+import PageHero from "../../components/PageHero.astro";
 import BaseLayout from "../../layouts/BaseLayout.astro";
-import { blogPage, blogPosts, blogStructuredData } from "../../lib/seo";
+import {
+  blogAuthor,
+  blogPage,
+  type BlogPost,
+  blogPosts,
+  blogStructuredData,
+  multiUserPage,
+  packagesPage,
+  quickstartPage,
+} from "../../lib/seo";
+
+const [featured, ...archive] = blogPosts;
+const articleCount = `${blogPosts.length} ${blogPosts.length === 1 ? "article" : "articles"}`;
+const topics = [...new Set(blogPosts.map(({ category }) => category))].join(", ");
+const issueNumber = (post: BlogPost) => String(blogPosts.length - blogPosts.indexOf(post)).padStart(2, "0");
+
+const summary = {
+  items: [
+    { label: "Topics", value: topics },
+    { label: "Written by", value: blogAuthor.name },
+    { label: "Related guides", value: "Quickstart, package guide, and multi-user policy" },
+  ],
+  title: "About these notes",
+};
+
+const guides = [
+  { href: quickstartPage.pathname, icon: "rocket", page: quickstartPage },
+  { href: packagesPage.pathname, icon: "package", page: packagesPage },
+  { href: multiUserPage.pathname, icon: "users", page: multiUserPage },
+] as const;
 ---
 
-<BaseLayout page={blogPage} structuredData={blogStructuredData}>
-  <header class="docs-hero">
-    <div>
-      <h1>{blogPage.title}</h1>
-      <p>{blogPage.description}</p>
-    </div>
-  </header>
+<BaseLayout bleed page={blogPage} structuredData={blogStructuredData}>
+  <PageHero
+    breadcrumb={[{ href: "/", label: "Home" }, { label: "Blog" }]}
+    description={blogPage.description}
+    summary={summary}
+    title={blogPage.title}
+  >
+    <Fragment slot="meta">
+      <Badge variant="outline">{articleCount}</Badge>
+      {featured && <span>Updated {featured.dateLabel}</span>}
+    </Fragment>
+  </PageHero>
 
-  <ul class="blog-posts">
-    {blogPosts.map(({ page, datePublished, dateLabel }) => (
-      <li>
-        <Card class="docs-summary">
-          <time datetime={datePublished}>{dateLabel}</time>
-          <h2>{page.title}</h2>
-          <p>{page.description}</p>
-          <ButtonLink
-            class="action-secondary"
-            href={page.pathname}
-            variant="unstyled"
-            ariaLabel={`Read article: ${page.title}`}
-            showArrow
-          >
-            Read article
-          </ButtonLink>
+  <Container class="blog-index" size="lg">
+    {featured && (
+      <section class="blog-index__section" aria-labelledby="latest-title">
+        <SectionHeader size="sm">
+          <span slot="title" id="latest-title">
+            Latest article
+          </span>
+        </SectionHeader>
+        <Card as="article" class="featured-post" variant="interactive">
+          <BlogCover category={featured.category} class="featured-post__cover" number={issueNumber(featured)} />
+          <div class="featured-post__body">
+            <p class="blog-meta">
+              <Badge variant="secondary">{featured.category}</Badge>
+              <FormattedDate datetime={featured.datePublished}>{featured.dateLabel}</FormattedDate>
+              <span>{featured.readingTime}</span>
+            </p>
+            <h3 class="featured-post__title">{featured.page.title}</h3>
+            <p class="featured-post__excerpt">{featured.page.description}</p>
+            <div class="featured-post__footer">
+              <span class="blog-byline">
+                <Avatar aria-hidden="true" fallback={blogAuthor.initials} size="sm" />
+                {blogAuthor.name}
+              </span>
+              <ButtonLink
+                ariaLabel={`Read article: ${featured.page.title}`}
+                class="featured-post__link"
+                href={featured.page.pathname}
+                showArrow
+              >
+                Read article
+              </ButtonLink>
+            </div>
+          </div>
         </Card>
-      </li>
-    ))}
-  </ul>
-</BaseLayout>
+      </section>
+    )}
 
-<style>
-  .blog-posts {
-    display: grid;
-    gap: 1.5rem;
-    max-width: 48rem;
-    padding: 0;
-    margin: 0 0 var(--site-section-space);
-    list-style: none;
-  }
-  time {
-    color: hsl(var(--ink-muted));
-    font-size: 0.875rem;
-  }
-  h2 {
-    margin-block: 0.5rem;
-    font-size: clamp(1.5rem, 3vw, 2.1rem);
-    line-height: 1.2;
-    letter-spacing: -0.04em;
-  }
-  .blog-posts p {
-    color: hsl(var(--ink-soft));
-    line-height: 1.65;
-  }
-</style>
+    {archive.length > 0 && (
+      <section class="blog-index__section" aria-labelledby="archive-title">
+        <SectionHeader size="sm">
+          <span slot="title" id="archive-title">
+            Earlier articles
+          </span>
+        </SectionHeader>
+        <ul class="post-list">
+          {archive.map((post) => (
+            <li>
+              <a class="post-list__link" href={post.page.pathname}>
+                <span class="post-list__number">No. {issueNumber(post)}</span>
+                <span class="post-list__copy">
+                  <span class="post-list__title">{post.page.title}</span>
+                  <span class="post-list__description">{post.page.description}</span>
+                </span>
+                <span class="blog-meta">
+                  <time datetime={post.datePublished}>{post.dateLabel}</time>
+                  <span>{post.readingTime}</span>
+                </span>
+                <Icon decorative name="arrow-right" class="post-list__arrow" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    <section class="blog-index__section" aria-labelledby="guides-title">
+      <SectionHeader description="The guides that turn these notes into a working integration." eyebrow="Guides">
+        <span slot="title" id="guides-title">
+          Put it into practice
+        </span>
+      </SectionHeader>
+      <GuideGrid guides={guides} />
+    </section>
+  </Container>
+</BaseLayout>

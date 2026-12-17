@@ -1,0 +1,108 @@
+---
+import { Anchor, Icon, Link, PageNav, Sidebar, SidebarItem, SidebarTrigger } from "@santi020k/lumen-astro";
+import type { PageMetadata } from "@santi020k/og/metadata";
+import type { JsonLdDocument } from "@santi020k/og/schema";
+
+import PageHero from "../components/PageHero.astro";
+import { documentation, findGuide } from "../lib/navigation";
+
+import BaseLayout from "./BaseLayout.astro";
+
+interface PageLink {
+  href: string;
+  title: string;
+}
+
+interface Props {
+  description: string;
+  next?: PageLink;
+  page: PageMetadata;
+  previous?: PageLink;
+  /** Outline entries; each href points at a DocsSection id. */
+  sections: readonly { href: string; index?: string; label: string }[];
+  /** Repository-relative path of the page, for the source link. */
+  source: string;
+  structuredData?: JsonLdDocument;
+  summary?: { items: readonly { label: string; value: string }[]; title: string };
+  title: string;
+}
+
+const { description, next, page, previous, sections, source, structuredData, summary, title } = Astro.props;
+const pathname = Astro.url.pathname.replace(/\/$/u, "") || "/";
+const guide = findGuide(pathname);
+const breadcrumb = [{ href: "/", label: "Home" }, { label: guide?.group ?? "Docs" }, { label: guide?.label ?? title }];
+const navigationId = "docs-navigation";
+---
+
+<!--
+  Lumen's docs shell: the page band, then the sidebar, the article, and the outline. From 48rem the
+  sidebar sits beside the article; below it the Browse docs trigger opens the same sidebar as a sheet.
+-->
+<BaseLayout bleed page={page} structuredData={structuredData}>
+  <PageHero
+    breadcrumb={breadcrumb}
+    browseTarget={navigationId}
+    description={description}
+    summary={summary}
+    title={title}
+  >
+    {Astro.slots.has("meta") && <slot name="meta" slot="meta" />}
+    {Astro.slots.has("actions") && <slot name="actions" slot="actions" />}
+  </PageHero>
+
+  <div class="docs-shell">
+    <Sidebar aria-labelledby="docs-navigation-title" class="docs-shell__sidebar" collapse="sheet" id={navigationId}>
+      <div class="docs-shell__sidebar-header">
+        <h2 id="docs-navigation-title">Documentation</h2>
+        <SidebarTrigger action="close" class="docs-shell__close" target={navigationId}>
+          <Icon decorative name="x" size="sm" />
+          Close
+        </SidebarTrigger>
+      </div>
+      <nav aria-label="Guides and reference" class="docs-shell__navigation">
+        {documentation.map(({ links, title: groupTitle }) => (
+          <div class="docs-shell__group">
+            <h3 class="docs-shell__group-title">{groupTitle}</h3>
+            <ul>
+              {links.map(({ description: linkDescription, external, href, icon, label }) => (
+                <li>
+                  <SidebarItem
+                    current={href === pathname}
+                    description={linkDescription}
+                    href={href}
+                    label={label}
+                    rel={external ? "noopener noreferrer" : undefined}
+                    target={external ? "_blank" : undefined}
+                  >
+                    <Icon slot="icon" name={icon} />
+                  </SidebarItem>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
+    </Sidebar>
+
+    <div class="docs-shell__toc">
+      <p class="docs-shell__toc-title">On this page</p>
+      <Anchor activationOffset={128} items={[...sections]} />
+      <Link class="docs-shell__source" href={`https://github.com/santi020k/auth/blob/main/${source}`} newTab>
+        <Icon decorative name="file-code" size="sm" />
+        View page source
+      </Link>
+    </div>
+
+    <article class="docs-shell__article">
+      <slot />
+      {(previous ?? next) && (
+        <PageNav
+          class="docs-shell__page-nav"
+          labels={{ label: "Previous and next pages", next: "Next page", previous: "Previous page" }}
+          next={next}
+          previous={previous}
+        />
+      )}
+    </article>
+  </div>
+</BaseLayout>

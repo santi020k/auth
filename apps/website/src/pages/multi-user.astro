@@ -1,7 +1,8 @@
 ---
-import { Anchor, Badge, ButtonLink, Card, CodeTabs } from "@santi020k/lumen-astro";
+import { Badge, ButtonLink, Callout, CodeTabs, Steps, StepsItem, Table } from "@santi020k/lumen-astro";
 
-import BaseLayout from "../layouts/BaseLayout.astro";
+import DocsSection from "../components/DocsSection.astro";
+import DocsLayout from "../layouts/DocsLayout.astro";
 import { packageVersion } from "../lib/package-version";
 import { multiUserPage, multiUserStructuredData } from "../lib/seo";
 
@@ -12,6 +13,45 @@ const sections = [
   { href: "#revocation", index: "04", label: "Revocation" },
   { href: "#migration", index: "05", label: "Migration checklist" },
 ];
+
+const summary = {
+  items: [
+    { label: "Package decides", value: "Whether an email may authenticate now" },
+    { label: "Consumer decides", value: "Membership records, roles, invitations, and recovery" },
+    { label: "Never shared", value: "Users, sessions, cookies, passkeys, secrets, or databases between products" },
+  ],
+  title: "Boundary at a glance",
+} as const;
+
+const modes = [
+  ["Entry point", "createOwnerAuth", "createMultiUserAuth"],
+  ["Access source", "One configured email", "Consumer callback"],
+  ["Roles", "Consumer-owned", "Consumer-owned"],
+  ["Identity storage", "Per application", "Per application"],
+] as const;
+
+const migration = [
+  {
+    text: "Create an additive, application-owned membership table or verified allowlist.",
+    title: "Add a member source",
+  },
+  {
+    text: "Keep the existing owner active while the first additional member completes email-code sign-in.",
+    title: "Keep the owner active",
+  },
+  {
+    text: "Verify passkey registration and sign-in for each representative role on the final HTTPS origin.",
+    title: "Verify each role",
+  },
+  {
+    text: "Test disabled and removed members against both email-code and existing-session paths.",
+    title: "Test removed members",
+  },
+  {
+    text: "Enforce product roles separately and document the application’s recovery process.",
+    title: "Enforce roles locally",
+  },
+] as const;
 
 const setupExamples = [
   {
@@ -92,168 +132,123 @@ if (member?.role !== "administrator") {
 ] as const;
 ---
 
-<BaseLayout page={multiUserPage} structuredData={multiUserStructuredData}>
-  <section class="docs-hero signature-frame" aria-labelledby="multi-user-title">
-    <div>
-      <div class="hero-meta" aria-label="Feature status">
-        <Badge variant="success">Multi-user</Badge>
-        <span>v{packageVersion}</span>
-        <span>Stable since v1.0.0</span>
-      </div>
-      <h1 id="multi-user-title">More accounts, without a shared account system.</h1>
+<DocsLayout
+  description="Authenticate every active member approved by the consuming application. The auth package protects the protocol; the product remains the source of truth for membership, roles, and permissions."
+  next={{ href: "/blog", title: "Blog" }}
+  page={multiUserPage}
+  previous={{ href: "/packages", title: "Package guide" }}
+  sections={sections}
+  source="apps/website/src/pages/multi-user.astro"
+  structuredData={multiUserStructuredData}
+  summary={summary}
+  title="More accounts, without a shared account system."
+>
+  <Fragment slot="meta">
+    <Badge variant="success">Multi-user</Badge>
+    <span>v{packageVersion}</span>
+    <span>Stable since v1.0.0</span>
+  </Fragment>
+  <Fragment slot="actions">
+    <ButtonLink href="#configure" showArrow>
+      Configure access
+    </ButtonLink>
+    <ButtonLink href="/#security" variant="outline">
+      Review security
+    </ButtonLink>
+  </Fragment>
+
+  <DocsSection
+    id="model"
+    kicker="01 / Access model"
+    title="Authentication is shared code. Membership is application data."
+  >
+    <p>
+      Use <code>createOwnerAuth</code> when exactly one configured identity may sign in. Use{" "}
+      <code>createMultiUserAuth</code> when the application has an approved member set. Both modes retain the same
+      email-code, passkey, origin, cookie, rate-limit, and D1 isolation controls.
+    </p>
+    <Table class="guide-table" layout="records">
+      <table aria-label="Authentication mode comparison">
+        <thead>
+          <tr>
+            <th scope="col">Concern</th>
+            <th scope="col">Single owner</th>
+            <th scope="col">Multi-user</th>
+          </tr>
+        </thead>
+        <tbody>
+          {modes.map(([concern, owner, members], index) => (
+            <tr>
+              <th class="ui-table__cell--title" scope="row">
+                {concern}
+              </th>
+              <td>{index === 0 ? <code>{owner}</code> : owner}</td>
+              <td>{index === 0 ? <code>{members}</code> : members}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Table>
+  </DocsSection>
+
+  <DocsSection id="configure" kicker="02 / Configuration" title="Resolve access from the consumer’s source of truth.">
+    <p>
+      <code>authorizeEmail</code> receives a trimmed, lowercase email address. It can query an app-owned membership
+      table or use a small deployment-managed allowlist. Return <code>true</code> only for an identity that is currently
+      allowed to authenticate.
+    </p>
+    <CodeTabs
+      ariaLabel="Multi-user access configuration examples"
+      items={setupExamples}
+      storageKey="auth-multi-user-access-source"
+      theme="lumen"
+    />
+    <Callout>
+      <strong>Keep discovery private</strong>
       <p>
-        Authenticate every active member approved by the consuming application. The auth package protects the protocol;
-        the product remains the source of truth for membership, roles, and permissions.
+        Rejected addresses receive the same success-shaped code-request response, and every failed sign-in returns the
+        same invalid-code response. No code is delivered or persisted for a rejected address, so neither response
+        identifies a member. Each endpoint counts POST requests separately. After 20 requests from one IP within 60
+        seconds, that endpoint returns <code>429 request_rate_limited</code> before reading the address. Both forms
+        should ask the user to wait before trying again.
       </p>
-      <div class="hero-actions">
-        <ButtonLink href="#configure" variant="unstyled" class="action-primary" showArrow>
-          Configure access
-        </ButtonLink>
-        <ButtonLink href="/#security" variant="unstyled" class="action-secondary" showArrow>
-          Review security
-        </ButtonLink>
-      </div>
-    </div>
-    <aside>
-      <Card class="docs-summary" variant="muted">
-        <p class="card-kicker">Boundary at a glance</p>
-        <dl class="docs-definition-list">
-          <div>
-            <dt>Package decides</dt>
-            <dd>Whether an email may authenticate now</dd>
-          </div>
-          <div>
-            <dt>Consumer decides</dt>
-            <dd>Membership records, roles, invitations, and recovery</dd>
-          </div>
-          <div>
-            <dt>Never shared</dt>
-            <dd>Users, sessions, cookies, passkeys, secrets, or databases between products</dd>
-          </div>
-        </dl>
-      </Card>
-    </aside>
-  </section>
+    </Callout>
+  </DocsSection>
 
-  <div class="docs-layout">
-    <aside class="docs-nav">
-      <p>On this page</p>
-      <Anchor activationOffset={128} items={sections} />
-    </aside>
+  <DocsSection
+    id="authorize"
+    kicker="03 / Roles and permissions"
+    title="Load permissions after resolving the identity."
+  >
+    <p>
+      The package returns a stable user ID, normalized email, and session lifecycle fields. Keep administrator,
+      operator, viewer, and domain-specific permissions in the consumer, then enforce them at each protected boundary.
+    </p>
+    <CodeTabs ariaLabel="Consumer authorization example" items={authorizationExample} theme="lumen" />
+  </DocsSection>
 
-    <div class="docs-content">
-      <section id="model" aria-labelledby="model-title">
-        <p class="docs-kicker">01 / Access model</p>
-        <h2 id="model-title">Authentication is shared code. Membership is application data.</h2>
-        <p>
-          Use <code>createOwnerAuth</code> when exactly one configured identity may sign in. Use{" "}
-          <code>createMultiUserAuth</code> when the application has an approved member set. Both modes retain the same
-          email-code, passkey, origin, cookie, rate-limit, and D1 isolation controls.
-        </p>
-        <div class="comparison-table" role="region" aria-label="Authentication mode comparison" tabindex="0">
-          <table aria-label="Authentication mode comparison">
-            <thead>
-              <tr>
-                <th scope="col">Concern</th>
-                <th scope="col">Single owner</th>
-                <th scope="col">Multi-user</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row">Entry point</th>
-                <td>
-                  <code>createOwnerAuth</code>
-                </td>
-                <td>
-                  <code>createMultiUserAuth</code>
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">Access source</th>
-                <td>One configured email</td>
-                <td>Consumer callback</td>
-              </tr>
-              <tr>
-                <th scope="row">Roles</th>
-                <td>Consumer-owned</td>
-                <td>Consumer-owned</td>
-              </tr>
-              <tr>
-                <th scope="row">Identity storage</th>
-                <td>Per application</td>
-                <td>Per application</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+  <DocsSection id="revocation" kicker="04 / Revocation" title="A disabled member stops resolving as authenticated.">
+    <p>
+      The access callback runs when a code is requested, when identity data is created or updated, before code delivery,
+      and whenever the consumer resolves a session. If the callback later returns <code>false</code>,{" "}
+      <code>resolveSession</code> returns <code>null</code> even if an unexpired session record still exists.
+    </p>
+    <p>
+      The consumer should also provide an administrative sign-out or session-deletion workflow when immediate removal of
+      stored sessions is operationally required.
+    </p>
+  </DocsSection>
 
-      <section id="configure" aria-labelledby="configure-title">
-        <p class="docs-kicker">02 / Configuration</p>
-        <h2 id="configure-title">Resolve access from the consumer’s source of truth.</h2>
-        <p>
-          <code>authorizeEmail</code> receives a trimmed, lowercase email address. It can query an app-owned membership
-          table or use a small deployment-managed allowlist. Return <code>true</code> only for an identity that is
-          currently allowed to authenticate.
-        </p>
-        <CodeTabs
-          ariaLabel="Multi-user access configuration examples"
-          items={setupExamples}
-          storageKey="auth-multi-user-access-source"
-          theme="lumen"
-        />
-        <Card class="docs-note" variant="muted">
-          <h3>Keep discovery private</h3>
-          <p>
-            Rejected addresses receive the same success-shaped code-request response, and every failed sign-in returns
-            the same invalid-code response. No code is delivered or persisted for a rejected address, so neither
-            response identifies a member. Each endpoint counts POST requests separately. After 20 requests from one IP
-            within 60 seconds, that endpoint returns <code>429 request_rate_limited</code> before reading the address.
-            Both forms should ask the user to wait before trying again.
-          </p>
-        </Card>
-      </section>
-
-      <section id="authorize" aria-labelledby="authorize-title">
-        <p class="docs-kicker">03 / Roles and permissions</p>
-        <h2 id="authorize-title">Load permissions after resolving the identity.</h2>
-        <p>
-          The package returns a stable user ID, normalized email, and session lifecycle fields. Keep administrator,
-          operator, viewer, and domain-specific permissions in the consumer, then enforce them at each protected
-          boundary.
-        </p>
-        <CodeTabs ariaLabel="Consumer authorization example" items={authorizationExample} theme="lumen" />
-      </section>
-
-      <section id="revocation" aria-labelledby="revocation-title">
-        <p class="docs-kicker">04 / Revocation</p>
-        <h2 id="revocation-title">A disabled member stops resolving as authenticated.</h2>
-        <p>
-          The access callback runs when a code is requested, when identity data is created or updated, before code
-          delivery, and whenever the consumer resolves a session. If the callback later returns <code>false</code>,{" "}
-          <code>resolveSession</code> returns <code>null</code> even if an unexpired session record still exists.
-        </p>
-        <p>
-          The consumer should also provide an administrative sign-out or session-deletion workflow when immediate
-          removal of stored sessions is operationally required.
-        </p>
-      </section>
-
-      <section id="migration" aria-labelledby="migration-title">
-        <p class="docs-kicker">05 / Migration checklist</p>
-        <h2 id="migration-title">Expand access without weakening isolation.</h2>
-        <ol class="checklist">
-          <li>Create an additive, application-owned membership table or verified allowlist.</li>
-          <li>Keep the existing owner active while the first additional member completes email-code sign-in.</li>
-          <li>Verify passkey registration and sign-in for each representative role on the final HTTPS origin.</li>
-          <li>Test disabled and removed members against both email-code and existing-session paths.</li>
-          <li>Enforce product roles separately and document the application’s recovery process.</li>
-        </ol>
-        <ButtonLink href="/packages#rollout" variant="unstyled" class="action-secondary" showArrow>
-          Continue to the rollout guide
-        </ButtonLink>
-      </section>
-    </div>
-  </div>
-</BaseLayout>
+  <DocsSection id="migration" kicker="05 / Migration checklist" title="Expand access without weakening isolation.">
+    <Steps layout="rail">
+      {migration.map(({ text, title }) => (
+        <StepsItem title={title}>
+          <p>{text}</p>
+        </StepsItem>
+      ))}
+    </Steps>
+    <ButtonLink href="/packages#rollout" showArrow variant="outline">
+      Continue to the rollout guide
+    </ButtonLink>
+  </DocsSection>
+</DocsLayout>

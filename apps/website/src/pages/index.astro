@@ -1,5 +1,22 @@
 ---
-import { Badge, ButtonLink, Card, CodeTabs, Icon, ScrollReveal } from "@santi020k/lumen-astro";
+import {
+  Backdrop,
+  Badge,
+  ButtonLink,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CodeTabs,
+  Container,
+  Descriptions,
+  Eyebrow,
+  FeatureGrid,
+  FeatureGridItem,
+  Hero,
+  Icon,
+  SectionHeader,
+} from "@santi020k/lumen-astro";
 
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { packageVersion } from "../lib/package-version";
@@ -75,10 +92,40 @@ if (!identity) {
 ] as const;
 
 const boundaries = [
-  ["Identity", "One owner or a consumer-approved member set"],
-  ["Persistence", "A dedicated D1 database and app-owned migrations"],
-  ["Browser", "Exact origin, cookie prefix, and WebAuthn relying-party ID"],
-  ["Recovery", "A consumer-owned recovery policy and delivery provider"],
+  { label: "Identity", value: "One owner or a consumer-approved member set" },
+  { label: "Persistence", value: "A dedicated D1 database and app-owned migrations" },
+  { label: "Browser", value: "Exact origin, cookie prefix, and WebAuthn relying-party ID" },
+  { label: "Recovery", value: "A consumer-owned recovery policy and delivery provider" },
+];
+
+const flow = [
+  ["Validate the boundary", "Reject unexpected origins and identities before protocol handlers touch state."],
+  ["Run proven protocols", "Better Auth manages hashed email codes, sessions, and WebAuthn verification."],
+  ["Persist per product", "Cloudflare D1 stores rate limits and authentication records for one application only."],
+  ["Authorize locally", "The consuming product resolves the session and applies its own domain permissions."],
+] as const;
+
+const controls = [
+  {
+    icon: "mail",
+    text: "Unknown addresses receive the same success-shaped response without code delivery or database persistence.",
+    title: "Private email discovery",
+  },
+  {
+    icon: "key-round",
+    text: "Discoverable credentials and user verification are required for the exact application hostname.",
+    title: "Phishing-resistant passkeys",
+  },
+  {
+    icon: "database",
+    text: "Limits are persisted in D1 instead of disappearing whenever a Worker isolate is recycled.",
+    title: "Durable rate limits",
+  },
+  {
+    icon: "shield-check",
+    text: "Non-local origins require HTTPS and secure cookies. Unsafe requests require an exact Origin match.",
+    title: "Production transport",
+  },
 ] as const;
 
 const policyRules = [
@@ -117,118 +164,126 @@ const threadsTo = (application: number) =>
 const policyThreads = [...threadsTo(184), ...threadsTo(616)];
 ---
 
-<BaseLayout measure="wide" page={homePage} structuredData={homeStructuredData}>
-  <section class="hero" aria-labelledby="hero-title">
-    <div class="hero-copy">
-      <div class="hero-meta" role="group" aria-label="Package status">
-        <Badge variant="warning">Preparing for v1</Badge>
-        <span>v{packageVersion}</span>
-      </div>
-      <h1 id="hero-title">
-        Shared auth. <span>Separate identities.</span>
-      </h1>
-      <p class="hero-summary">
-        Add email-code and passkey sign-in to Hono on Cloudflare Workers and D1. Each app keeps its own users, sessions,
-        and recovery policy.
-      </p>
-      <div class="hero-actions">
-        <ButtonLink href="/quickstart" variant="unstyled" class="action-primary" showArrow>
-          Follow the quickstart
-        </ButtonLink>
-        <ButtonLink href="/quickstart#playground" variant="unstyled" class="action-secondary">
-          Try the playground
-        </ButtonLink>
-      </div>
-    </div>
-    <aside class="hero-contract" aria-label="Isolation contract" data-lumen-preset="default" data-lumen-scheme="dark">
-      <div class="contract-policy">
-        <div class="policy-heading">
-          <Icon name="layers" class="policy-icon" />
-          <div>
-            <p class="policy-label">Shared auth policy</p>
-            <p class="package-name">@santi020k/auth-cloudflare</p>
-          </div>
-        </div>
-        <ul class="policy-rules">
-          {policyRules.map(({ icon, label }) => (
-            <li>
-              <Icon name={icon} />
-              {label}
-            </li>
-          ))}
-        </ul>
-      </div>
-      <svg class="contract-threads" viewBox="0 0 800 100" preserveAspectRatio="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="contract-thread" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100">
-            <stop class="thread-start" offset="0.25"></stop>
-            <stop class="thread-end" offset="0.9"></stop>
-          </linearGradient>
-        </defs>
-        {policyThreads.map((path) => (
-          <path class="thread" d={path} />
-        ))}
-        {policyThreads.map((path) => (
-          <path class="thread-pulse" d={path} pathLength="100" />
-        ))}
-      </svg>
-      <div class="contract-apps" role="group" aria-label="Independent consuming applications">
-        {consumers.map(({ cookiePrefix, icon, identity, label, subdomain }) => (
-          <div class="contract-app">
-            <div class="app-heading">
-              <Icon name={icon} class="app-icon" />
+<BaseLayout bleed page={homePage} structuredData={homeStructuredData}>
+  <Backdrop class="home-hero" intensity="subtle" variant="dots">
+    <Container size="lg">
+      <Hero
+        class="home-hero__hero"
+        description="Add email-code and passkey sign-in to Hono on Cloudflare Workers and D1. Each app keeps its own users, sessions, and recovery policy."
+        id="hero"
+        layout="split"
+      >
+        <span slot="eyebrow" class="home-hero__meta" role="group" aria-label="Package status">
+          <Badge variant="warning">Preparing for v1</Badge>
+          <span>v{packageVersion}</span>
+        </span>
+        <Fragment slot="title">
+          Shared auth. <span>Separate identities.</span>
+        </Fragment>
+        <Fragment slot="actions">
+          <ButtonLink href="/quickstart" showArrow>
+            Follow the quickstart
+          </ButtonLink>
+          <ButtonLink href="/quickstart#playground" variant="outline">
+            Try the playground
+          </ButtonLink>
+        </Fragment>
+        <aside
+          slot="aside"
+          class="hero-contract"
+          aria-label="Isolation contract"
+          data-lumen-preset="default"
+          data-lumen-scheme="dark"
+        >
+          <div class="contract-policy">
+            <div class="policy-heading">
+              <Icon name="layers" class="policy-icon" />
               <div>
-                <p class="app-label">{label}</p>
-                <p class="app-identity">{identity}</p>
+                <p class="policy-label">Shared auth policy</p>
+                <p class="package-name">@santi020k/auth-cloudflare</p>
               </div>
             </div>
-            <dl>
-              <div>
-                <dt>Passkeys for</dt>
-                <dd>{[`${subdomain}.`, <wbr />, "example.com"]}</dd>
-              </div>
-              <div>
-                <dt>Cookie prefix</dt>
-                <dd>{cookiePrefix}</dd>
-              </div>
-              <div>
-                <dt>Users and sessions</dt>
-                <dd>Own D1 database</dd>
-              </div>
-            </dl>
+            <ul class="policy-rules">
+              {policyRules.map(({ icon, label }) => (
+                <li>
+                  <Icon name={icon} />
+                  {label}
+                </li>
+              ))}
+            </ul>
           </div>
-        ))}
-        <span class="contract-wall" aria-hidden="true">
-          <Icon name="lock" />
+          <svg class="contract-threads" viewBox="0 0 800 100" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="contract-thread" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100">
+                <stop class="thread-start" offset="0.25"></stop>
+                <stop class="thread-end" offset="0.9"></stop>
+              </linearGradient>
+            </defs>
+            {policyThreads.map((path) => (
+              <path class="thread" d={path} />
+            ))}
+            {policyThreads.map((path) => (
+              <path class="thread-pulse" d={path} pathLength="100" />
+            ))}
+          </svg>
+          <div class="contract-apps" role="group" aria-label="Independent consuming applications">
+            {consumers.map(({ cookiePrefix, icon, identity, label, subdomain }) => (
+              <div class="contract-app">
+                <div class="app-heading">
+                  <Icon name={icon} class="app-icon" />
+                  <div>
+                    <p class="app-label">{label}</p>
+                    <p class="app-identity">{identity}</p>
+                  </div>
+                </div>
+                <dl>
+                  <div>
+                    <dt>Passkeys for</dt>
+                    <dd>{[`${subdomain}.`, <wbr />, "example.com"]}</dd>
+                  </div>
+                  <div>
+                    <dt>Cookie prefix</dt>
+                    <dd>{cookiePrefix}</dd>
+                  </div>
+                  <div>
+                    <dt>Users and sessions</dt>
+                    <dd>Own D1 database</dd>
+                  </div>
+                </dl>
+              </div>
+            ))}
+            <span class="contract-wall" aria-hidden="true">
+              <Icon name="lock" />
+            </span>
+          </div>
+          <p class="contract-footer">No cross-application account system</p>
+        </aside>
+      </Hero>
+
+      <Card as="section" class="home-boundaries" aria-label="Kept inside every consumer" variant="muted">
+        <Eyebrow>Kept inside every consumer</Eyebrow>
+        <Descriptions class="home-boundaries__list" items={boundaries} />
+      </Card>
+    </Container>
+  </Backdrop>
+
+  <Container
+    as="section"
+    class="home-section home-integrate"
+    id="integrate"
+    aria-labelledby="integrate-title"
+    size="lg"
+  >
+    <div class="home-integrate__intro">
+      <SectionHeader
+        class="home-section__header"
+        description="Install the server package, then mount its handler and protect your routes. Pin each Auth package to the same release."
+        eyebrow="Integration"
+      >
+        <span slot="title" id="integrate-title">
+          Run Auth in your Worker
         </span>
-      </div>
-      <p class="contract-footer">No cross-application account system</p>
-    </aside>
-  </section>
-
-  <div class="consumer-boundaries" role="group" aria-label="Kept inside every consumer">
-    <p class="card-kicker">Kept inside every consumer</p>
-    <dl class="boundary-list">
-      {boundaries.map(([term, detail]) => (
-        <div>
-          <dt>{term}</dt>
-          <dd>{detail}</dd>
-        </div>
-      ))}
-    </dl>
-  </div>
-
-  <section class="section code-section" id="integrate" aria-labelledby="integrate-title">
-    <div class="section-heading">
-      <p>Integration</p>
-      <h2 id="integrate-title">Run Auth in your Worker</h2>
-      <p>
-        Install the server package, then mount its handler and protect your routes. Pin each Auth package to the same
-        release.
-      </p>
-      <ButtonLink href="/packages" variant="unstyled" class="action-secondary" showArrow>
-        Explore all eight packages
-      </ButtonLink>
+      </SectionHeader>
       <p class="package-availability" id="package-availability">
         <strong>Stable on npm since 1.0.</strong> Eight focused packages, versioned together. Each product keeps its own
         rollout checks.{" "}
@@ -236,6 +291,9 @@ const policyThreads = [...threadsTo(184), ...threadsTo(616)];
           npm package page
         </a>
       </p>
+      <ButtonLink href="/packages" showArrow variant="outline">
+        Explore all eight packages
+      </ButtonLink>
     </div>
     <div class="code-grid" data-lumen-preset="default" data-lumen-scheme="dark">
       <div>
@@ -258,103 +316,95 @@ const policyThreads = [...threadsTo(184), ...threadsTo(616)];
         />
       </div>
     </div>
-  </section>
+  </Container>
 
-  <section class="section" id="architecture" aria-labelledby="architecture-title">
-    <ScrollReveal class="section-heading" animation="fade" duration="standard">
-      <p>Architecture</p>
-      <h2 id="architecture-title">Shared code. Separate worlds.</h2>
-      <p>The reusable layer stays deliberately narrow. Product authorization and operational recovery remain local.</p>
-    </ScrollReveal>
-    <ol class="flow" aria-label="Authentication request flow">
-      <li>
-        <span>01</span>
-        <h3>Validate the boundary</h3>
-        <p>Reject unexpected origins and identities before protocol handlers touch state.</p>
-      </li>
-      <li>
-        <span>02</span>
-        <h3>Run proven protocols</h3>
-        <p>Better Auth manages hashed email codes, sessions, and WebAuthn verification.</p>
-      </li>
-      <li>
-        <span>03</span>
-        <h3>Persist per product</h3>
-        <p>Cloudflare D1 stores rate limits and authentication records for one application only.</p>
-      </li>
-      <li>
-        <span>04</span>
-        <h3>Authorize locally</h3>
-        <p>The consuming product resolves the session and applies its own domain permissions.</p>
-      </li>
-    </ol>
-  </section>
+  <Container as="section" class="home-section" id="architecture" aria-labelledby="architecture-title" size="lg">
+    <SectionHeader
+      class="home-section__header"
+      description="The reusable layer stays deliberately narrow. Product authorization and operational recovery remain local."
+      eyebrow="Architecture"
+    >
+      <span slot="title" id="architecture-title">
+        Shared code. Separate worlds.
+      </span>
+    </SectionHeader>
+    <FeatureGrid aria-label="Authentication request flow" class="home-flow" columns={4}>
+      {flow.map(([title, text], index) => (
+        <FeatureGridItem description={text} headingLevel={3} index={String(index + 1).padStart(2, "0")} title={title} />
+      ))}
+    </FeatureGrid>
+  </Container>
 
-  <section class="section security-grid" id="security" aria-labelledby="security-title">
-    <ScrollReveal class="section-heading" animation="fade" duration="standard">
-      <p>Security posture</p>
-      <h2 id="security-title">Secure defaults that remain visible</h2>
-      <p>Controls are explicit in code and tests so a consumer can review the boundary before adopting it.</p>
-    </ScrollReveal>
-    <div class="feature-grid">
-      <article>
-        <Icon class="feature-icon" name="mail" />
-        <h3>Private email discovery</h3>
-        <p>Unknown addresses receive the same success-shaped response without code delivery or database persistence.</p>
-      </article>
-      <article>
-        <Icon class="feature-icon" name="key-round" />
-        <h3>Phishing-resistant passkeys</h3>
-        <p>Discoverable credentials and user verification are required for the exact application hostname.</p>
-      </article>
-      <article>
-        <Icon class="feature-icon" name="database" />
-        <h3>Durable rate limits</h3>
-        <p>Limits are persisted in D1 instead of disappearing whenever a Worker isolate is recycled.</p>
-      </article>
-      <article>
-        <Icon class="feature-icon" name="shield-check" />
-        <h3>Production transport</h3>
-        <p>Non-local origins require HTTPS and secure cookies. Unsafe requests require an exact Origin match.</p>
-      </article>
-    </div>
-  </section>
+  <Container as="section" class="home-section" id="security" aria-labelledby="security-title" size="lg">
+    <SectionHeader
+      class="home-section__header"
+      description="Controls are explicit in code and tests so a consumer can review the boundary before adopting it."
+      eyebrow="Security posture"
+    >
+      <span slot="title" id="security-title">
+        Secure defaults that remain visible
+      </span>
+    </SectionHeader>
+    <FeatureGrid class="home-controls" columns={4} variant="card">
+      {controls.map(({ icon, text, title }) => (
+        <FeatureGridItem description={text} headingLevel={3} title={title}>
+          <Icon slot="icon" name={icon} />
+        </FeatureGridItem>
+      ))}
+    </FeatureGrid>
+  </Container>
 
-  <section class="section" id="readiness" aria-labelledby="readiness-title">
-    <div class="section-heading">
-      <p>Release discipline</p>
-      <h2 id="readiness-title">Verify each production rollout</h2>
-      <p>Repository checks prove the shared layer. Each application proves its own migration and final origin.</p>
-    </div>
-    <div class="readiness-grid">
-      <Card as="article" variant="unstyled">
-        <Badge variant="success">Automated now</Badge>
-        <h3>Repository gates</h3>
-        <ul>
-          <li>Strict TypeScript, ESLint, spelling, formatting, and unused-code checks</li>
-          <li>D1 integration, package-contract, security, accessibility, and responsive browser tests</li>
-          <li>Quality-managed hooks, Commitprompt enforcement, PR labels, CodeQL, and dependency updates</li>
-          <li>Release-branch npm OIDC automation with immutable version tags and GitHub Releases</li>
-        </ul>
+  <Container as="section" class="home-section" id="readiness" aria-labelledby="readiness-title" size="lg">
+    <SectionHeader
+      class="home-section__header"
+      description="Repository checks prove the shared layer. Each application proves its own migration and final origin."
+      eyebrow="Release discipline"
+    >
+      <span slot="title" id="readiness-title">
+        Verify each production rollout
+      </span>
+    </SectionHeader>
+    <div class="home-readiness">
+      <Card as="article">
+        <CardHeader>
+          <Badge variant="success">Automated now</Badge>
+          <CardTitle as="h3">Repository gates</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ul>
+            <li>Strict TypeScript, ESLint, spelling, formatting, and unused-code checks</li>
+            <li>D1 integration, package-contract, security, accessibility, and responsive browser tests</li>
+            <li>Quality-managed hooks, Commitprompt enforcement, PR labels, CodeQL, and dependency updates</li>
+            <li>Release-branch npm OIDC automation with immutable version tags and GitHub Releases</li>
+          </ul>
+        </CardContent>
       </Card>
-      <Card as="article" variant="unstyled">
-        <Badge variant="warning">Required before product cutover</Badge>
-        <h3>Consumer evidence</h3>
-        <ul>
-          <li>An additive migration, compatibility window, and rollback path owned by each application</li>
-          <li>Email delivery and recovery rehearsal without exposing codes</li>
-          <li>Passkey registration and sign-in on each final HTTPS origin</li>
-        </ul>
+      <Card as="article">
+        <CardHeader>
+          <Badge variant="warning">Required before product cutover</Badge>
+          <CardTitle as="h3">Consumer evidence</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ul>
+            <li>An additive migration, compatibility window, and rollback path owned by each application</li>
+            <li>Email delivery and recovery rehearsal without exposing codes</li>
+            <li>Passkey registration and sign-in on each final HTTPS origin</li>
+          </ul>
+        </CardContent>
       </Card>
     </div>
-  </section>
+  </Container>
 
-  <section class="closing" aria-labelledby="closing-title">
-    <div>
-      <h2 id="closing-title">Ready to integrate?</h2>
-    </div>
-    <ButtonLink href="/quickstart#verify" variant="unstyled" class="action-primary" showArrow>
-      Verify your integration
-    </ButtonLink>
-  </section>
+  <Container class="home-closing-wrap" size="lg">
+    <Card as="section" class="home-closing" aria-labelledby="closing-title" variant="muted">
+      <SectionHeader>
+        <span slot="title" id="closing-title">
+          Ready to integrate?
+        </span>
+        <ButtonLink slot="actions" href="/quickstart#verify" showArrow>
+          Verify your integration
+        </ButtonLink>
+      </SectionHeader>
+    </Card>
+  </Container>
 </BaseLayout>

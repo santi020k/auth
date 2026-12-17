@@ -1,0 +1,20 @@
+---
+import { FeatureGrid, FeatureGridItem, Icon } from "@santi020k/lumen-astro";
+import type { PageMetadata } from "@santi020k/og/metadata";
+
+interface Props {
+  class?: string;
+  columns?: 2 | 3;
+  guides: readonly { href: string; icon: string; page: Pick<PageMetadata, "description" | "title"> }[];
+}
+
+const { class: className, columns = 3, guides } = Astro.props;
+---
+
+<FeatureGrid class:list={["guide-grid", className]} columns={columns} variant="card">
+  {guides.map(({ href, icon, page }) => (
+    <FeatureGridItem description={page.description} href={href} title={page.title}>
+      <Icon slot="icon" name={icon} />
+    </FeatureGridItem>
+  ))}
+</FeatureGrid>
