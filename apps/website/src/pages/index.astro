@@ -80,15 +80,49 @@ const boundaries = [
   ["Browser", "Exact origin, cookie prefix, and WebAuthn relying-party ID"],
   ["Recovery", "A consumer-owned recovery policy and delivery provider"],
 ] as const;
+
+const policyRules = [
+  { icon: "mail", label: "Email codes" },
+  { icon: "key-round", label: "Passkeys" },
+  { icon: "globe", label: "Origin checks" },
+  { icon: "gauge", label: "Rate limits" },
+] as const;
+
+// The hostnames and cookie prefixes match the examples in the auth-cloudflare README.
+const consumers = [
+  {
+    cookiePrefix: "example-owner",
+    icon: "user-round",
+    identity: "One owner",
+    label: "Application A",
+    subdomain: "planner",
+  },
+  {
+    cookiePrefix: "example-members",
+    icon: "users-round",
+    identity: "Team members",
+    label: "Application B",
+    subdomain: "workspace",
+  },
+] as const;
+
+// Every policy rule reaches both applications. The coordinates follow the four rule columns and the
+// two application columns, so the threads stay attached at any panel width.
+const threadsTo = (application: number) =>
+  policyRules.map((_, index) => {
+    const start = 100 + index * 200;
+    const end = application + (index - 1.5) * 12;
+    return `M${start} 0C${start} 55 ${end} 45 ${end} 100`;
+  });
+const policyThreads = [...threadsTo(184), ...threadsTo(616)];
 ---
 
-<BaseLayout page={homePage} structuredData={homeStructuredData}>
+<BaseLayout measure="wide" page={homePage} structuredData={homeStructuredData}>
   <section class="hero" aria-labelledby="hero-title">
     <div class="hero-copy">
-      <div class="hero-meta" aria-label="Package status">
+      <div class="hero-meta" role="group" aria-label="Package status">
         <Badge variant="warning">Preparing for v1</Badge>
         <span>v{packageVersion}</span>
-        <span>Cloudflare Workers + D1</span>
       </div>
       <h1 id="hero-title">
         Shared auth. <span>Separate identities.</span>
@@ -104,51 +138,71 @@ const boundaries = [
         <ButtonLink href="/quickstart#playground" variant="unstyled" class="action-secondary">
           Try the playground
         </ButtonLink>
-        <ButtonLink href="#integrate" variant="unstyled" class="action-secondary">
-          See the code
-        </ButtonLink>
       </div>
-      <p class="package-availability" id="package-availability">
-        <strong>Available on npm as a 0.x release.</strong> Eight focused packages, versioned together. Each product
-        keeps its own rollout checks.{" "}
-        <a href={npmPackageURL} target="_blank" rel="noopener noreferrer" aria-describedby="package-availability">
-          npm package page
-        </a>
-      </p>
     </div>
     <aside class="hero-contract" aria-label="Isolation contract" data-lumen-preset="default" data-lumen-scheme="dark">
-      <div class="package-card-header">
-        <p class="card-kicker">The isolation contract</p>
-        <Icon name="git-fork" />
-      </div>
-      <div class="boundary-card">
-        <div class="shared-policy">
-          <Icon name="layers" class="diagram-icon" />
+      <div class="contract-policy">
+        <div class="policy-heading">
+          <Icon name="layers" class="policy-icon" />
           <div>
             <p class="policy-label">Shared auth policy</p>
             <p class="package-name">@santi020k/auth-cloudflare</p>
           </div>
-          <p class="policy-details">Email codes · passkeys · origin checks · rate limits</p>
         </div>
-        <div class="diagram-junction" aria-hidden="true">
-          <span></span>
-          <span></span>
-        </div>
-        <div class="consumer-pair" role="group" aria-label="Independent consuming applications">
-          {["Application A", "Application B"].map((label) => (
-            <div class="consumer-node">
-              <Icon name="database" class="diagram-icon" />
-              <p class="consumer-label">{label}</p>
-              <strong>Own identity state</strong>
-              <p>Users · sessions · secrets</p>
-            </div>
+        <ul class="policy-rules">
+          {policyRules.map(({ icon, label }) => (
+            <li>
+              <Icon name={icon} />
+              {label}
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
-      <div class="contract-footer">
-        <Icon name="lock" />
-        No cross-application account system
+      <svg class="contract-threads" viewBox="0 0 800 100" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="contract-thread" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100">
+            <stop class="thread-start" offset="0.25"></stop>
+            <stop class="thread-end" offset="0.9"></stop>
+          </linearGradient>
+        </defs>
+        {policyThreads.map((path) => (
+          <path class="thread" d={path} />
+        ))}
+        {policyThreads.map((path) => (
+          <path class="thread-pulse" d={path} pathLength="100" />
+        ))}
+      </svg>
+      <div class="contract-apps" role="group" aria-label="Independent consuming applications">
+        {consumers.map(({ cookiePrefix, icon, identity, label, subdomain }) => (
+          <div class="contract-app">
+            <div class="app-heading">
+              <Icon name={icon} class="app-icon" />
+              <div>
+                <p class="app-label">{label}</p>
+                <p class="app-identity">{identity}</p>
+              </div>
+            </div>
+            <dl>
+              <div>
+                <dt>Passkeys for</dt>
+                <dd>{[`${subdomain}.`, <wbr />, "example.com"]}</dd>
+              </div>
+              <div>
+                <dt>Cookie prefix</dt>
+                <dd>{cookiePrefix}</dd>
+              </div>
+              <div>
+                <dt>Users and sessions</dt>
+                <dd>Own D1 database</dd>
+              </div>
+            </dl>
+          </div>
+        ))}
+        <span class="contract-wall" aria-hidden="true">
+          <Icon name="lock" />
+        </span>
       </div>
+      <p class="contract-footer">No cross-application account system</p>
     </aside>
   </section>
 
@@ -175,6 +229,13 @@ const boundaries = [
       <ButtonLink href="/packages" variant="unstyled" class="action-secondary" showArrow>
         Explore all eight packages
       </ButtonLink>
+      <p class="package-availability" id="package-availability">
+        <strong>Available on npm as a 0.x release.</strong> Eight focused packages, versioned together. Each product
+        keeps its own rollout checks.{" "}
+        <a href={npmPackageURL} target="_blank" rel="noopener noreferrer" aria-describedby="package-availability">
+          npm package page
+        </a>
+      </p>
     </div>
     <div class="code-grid" data-lumen-preset="default" data-lumen-scheme="dark">
       <div>
