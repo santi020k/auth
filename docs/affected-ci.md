@@ -27,8 +27,9 @@ pnpm run ci:check --full
 
 For recovery, switch the CI command back to `pnpm verify` and install the browser
 unconditionally. Keep the dependency security fixes. The full local `pnpm check`
-and pre-push gates are unchanged. `PORT` can isolate the website browser server
-from another local checkout; its default remains 4393.
+and pre-push gates are unchanged. The website browser tests serve the built site on
+port 4394, apart from `astro dev` on 4393, so a running dev server is never tested
+in its place. `PORT` can isolate them from another local checkout.
 
 ## Benchmark
 

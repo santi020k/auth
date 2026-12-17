@@ -1,6 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const baseURL = `http://127.0.0.1:${process.env.PORT ?? "4393"}`;
+// `astro dev` listens on 4393. Tests use their own port, so a running dev server is never reused in place of the
+// built site.
+const port = process.env.PORT ?? "4394";
+const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   expect: { timeout: 5_000 },
@@ -21,6 +24,7 @@ export default defineConfig({
   },
   webServer: {
     command: "node scripts/serve-static.mjs",
+    env: { PORT: port },
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
     url: baseURL,
