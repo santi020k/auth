@@ -52,27 +52,25 @@ export interface AuthClientSessionIdentity {
   userId: string;
 }
 
+/** The base path rule `@santi020k/auth-cloudflare` enforces, so a client cannot target a path the server rejects. */
+const BASE_PATH_PATTERN = /^\/[A-Za-z0-9/_-]*[A-Za-z0-9_-]$/u;
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
 export function normalizeBasePath(value: string | undefined): `/${string}` {
   const path = value ?? "/api/auth";
-  if (!path.startsWith("/") || path.endsWith("/") || path.includes("//")) {
-    throw new Error("auth_client_base_path_invalid");
-  }
+  if (!BASE_PATH_PATTERN.test(path) || path.includes("//")) throw new Error("auth_client_base_path_invalid");
   return path as `/${string}`;
 }
 
+/** HTTPS, or HTTP on `localhost`, `127.0.0.1` or `[::1]`; no credentials, path, query or fragment. */
+function isAllowedOrigin(url: URL): boolean {
+  const transport = url.protocol === "https:" || (url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname));
+  return transport && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash;
+}
+
 export function normalizeBaseURL(value: string): string {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new Error("auth_client_base_url_invalid");
-  }
-  if (url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
-    throw new Error("auth_client_base_url_invalid");
-  }
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname))) {
-    throw new Error("auth_client_base_url_invalid");
-  }
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (!url || !isAllowedOrigin(url)) throw new Error("auth_client_base_url_invalid");
   return url.origin;
 }
 
@@ -93,6 +91,7 @@ function normalizedErrorCode(value: string): string {
 }
 
 const DEFAULT_FAILURE_MESSAGE = "Authentication request failed";
+const RECENT_AUTHENTICATION_MESSAGE = "For your security, sign in again before making this change.";
 const DEFAULT_CLIENT_FAILURE_MESSAGE =
   "We couldn't complete the authentication request. Check your connection and try again.";
 
@@ -240,9 +239,14 @@ export function normalizeAuthClientError(value: unknown): AuthClientFailure {
   if (clientFailure) return clientFailure;
   if (isRecord(source)) {
     const status = typeof source.status === "number" && Number.isFinite(source.status) ? source.status : null;
+    const code = normalizedErrorCode(recordErrorCode(source));
+    // Adding a passkey or unlinking a provider needs a recent sign-in; say what to do instead of the server's text.
+    if (code === "session_not_fresh") {
+      return { code: "recent_authentication_required", diagnostic, message: RECENT_AUTHENTICATION_MESSAGE, status };
+    }
     const message =
       typeof source.message === "string" && source.message.trim() ? source.message : DEFAULT_FAILURE_MESSAGE;
-    return { code: normalizedErrorCode(recordErrorCode(source)), diagnostic, message, status };
+    return { code, diagnostic, message, status };
   }
   return { code: "auth_request_failed", diagnostic: null, message: DEFAULT_FAILURE_MESSAGE, status: null };
 }

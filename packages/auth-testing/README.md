@@ -11,7 +11,6 @@
 
 <p align="center">
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-13967e?style=flat-square" alt="License: MIT"></a>
-  <a href="package.json"><img src="https://img.shields.io/badge/workspace-Private-246548?style=flat-square" alt="Workspace: Private"></a>
 </p>
 
 <p align="center">
@@ -36,22 +35,31 @@ try {
 }
 ```
 
-By default the harness installs the base schema. Pass `agentAccess: {}` to include the optional OAuth tables
-and session revocation trigger, or `agentAccess: { actionApprovals: true }` to add one-time action approvals too.
-The same `tablePrefix` applies to every component. If you supply a custom `migration`, use it for the base tables
-only and keep the trigger in the generated agent migration. These fixtures affect only the isolated Miniflare database.
+By default the harness installs the base schema. To install the application's own reviewed migration instead, pass
+`migration` as the whole file in one string or as an array of complete statements. A string is split on semicolons
+outside quoted text, comments and `CREATE TRIGGER ... BEGIN ... END` bodies, so a migration file can be read and passed
+as is. These fixtures affect only the isolated Miniflare database.
+
+Preview: pass `agentAccess: {}` to include the optional OAuth tables and session revocation trigger, or
+`agentAccess: { actionApprovals: true }` to add one-time action approvals too. The same `tablePrefix` applies to every
+component. This option is marked `@experimental` and follows the agent-access preview.
+
+Read cookies from a response with `readResponseCookies(response)`, which returns every cookie the response sets as one
+`Cookie` header value, or `readResponseCookie(response, name)` for one cookie. Both skip cookies the response deletes.
 
 `createAuthContractFixtures()` supplies transport-level vectors for session expiry, session revocation, rate limiting,
 and exact-origin enforcement. Each vector includes its setup prerequisite so consumers remain responsible for arranging
 state through their public API and isolated database. `createConsumerIsolationFixtures()` supplies distinct table and
-cookie namespaces for a two-consumer isolation test, while `createAuthTestClock()` makes expiry boundaries deterministic.
+cookie namespaces for a two-consumer isolation test, while `createAuthTestClock()` makes expiry boundaries deterministic:
+its `now()` returns epoch milliseconds, so pass `clock.now()` to a per-call `now` option and `clock.now` to a
+middleware `now` option.
 The rate-limit vector expects the enumeration-resistant public HTTP 200 response. Prove that throttling occurred through
 an isolated provider delivery count, a security event, or database state rather than exposing a public HTTP 429 oracle.
 
 `createWebAuthnBoundaryFixtures()` creates encoded `clientDataJSON` vectors for valid registration/authentication,
 wrong-origin, wrong-challenge, and cross-origin cases. They deliberately stop at the browser boundary: they do not claim
-to be cryptographically valid authenticator responses. Real passkey verification still requires a rendered browser on
-each consumer's actual HTTPS origin.
+to be cryptographically valid authenticator responses. The origin must use HTTPS, or HTTP on `localhost`, `127.0.0.1`
+or `[::1]`. Real passkey verification still requires a rendered browser on each consumer's actual origin.
 
 `createMachineAuthContractFixtures()` supplies valid, missing, malformed, oversized, unknown-credential,
 digest-mismatch, activation-boundary, expiry, revocation, and insufficient-scope request vectors for a machine-only

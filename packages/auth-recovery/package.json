@@ -1,7 +1,7 @@
 {
   "name": "@santi020k/auth-recovery",
   "version": "0.9.0",
-  "description": "Consumer-owned, one-time recovery-code primitives for Santiago-owned authentication.",
+  "description": "Consumer-owned, one-time recovery-code primitives: generation, normalization and peppered digests.",
   "license": "MIT",
   "author": {
     "name": "Santiago Molina",

@@ -13,6 +13,7 @@ interface PackResult {
 }
 
 interface VersionManifest {
+  exports?: Record<string, unknown>;
   peerDependencies?: Record<string, string>;
   version?: string;
 }
@@ -37,17 +38,20 @@ async function readManifest(path: string): Promise<VersionManifest> {
   return JSON.parse(await readFile(path, "utf8")) as VersionManifest;
 }
 
-/** The lowest Hono the published peer range accepts, then the Hono the workspace tests run against. */
-async function supportedHonoVersions(packageDirectory: string): Promise<string[]> {
-  const peerRange = (await readManifest(resolve(packageDirectory, "package.json"))).peerDependencies?.hono ?? "";
-  const minimum = /^>=(\d+\.\d+\.\d+)\s/u.exec(peerRange)?.[1];
-  const workspace = (await readManifest(resolve(packageDirectory, "node_modules/hono/package.json"))).version;
-  if (!minimum || !workspace) throw new Error("packed_consumer_hono_versions_unreadable");
+const WORKERS_TYPES = "@cloudflare/workers-types";
+
+/** The lowest Workers types the published peer range accepts, then the version the workspace tests run against. */
+async function supportedWorkersTypesVersions(packageDirectory: string): Promise<string[]> {
+  const peerRange = (await readManifest(resolve(packageDirectory, "package.json"))).peerDependencies?.[WORKERS_TYPES];
+  const minimum = /^\^(\d+\.\d+\.\d+)$/u.exec(peerRange ?? "")?.[1];
+  const workspace = (await readManifest(resolve(packageDirectory, "node_modules", WORKERS_TYPES, "package.json")))
+    .version;
+  if (!minimum || !workspace) throw new Error("packed_consumer_workers_types_versions_unreadable");
   return [...new Set([minimum, workspace])];
 }
 
 void describe("packed package consumer", () => {
-  void it("installs and typechecks every public subpath on the lowest and current supported Hono", async () => {
+  void it("installs and typechecks every public entry point on the lowest and current supported Workers types", async () => {
     const packageDirectory = process.cwd();
     const temporaryDirectory = await mkdtemp(resolve(tmpdir(), "auth-cloudflare-consumer-"));
     try {
@@ -78,24 +82,29 @@ void describe("packed package consumer", () => {
       );
       await writeFile(
         resolve(temporaryDirectory, "consumer.ts"),
-        `import { createMultiUserAuth, createOwnerAuth, type MultiUserAuthOptions, type OwnerAuthOptions } from "@santi020k/auth-cloudflare";
-import { createApplicationAuthClient, createOwnerAuthClient } from "@santi020k/auth-cloudflare/client";
-import { createAuthMiddleware, createOwnerAuthMiddleware } from "@santi020k/auth-cloudflare/hono";
+        `import {
+  type AuthSessionIdentity,
+  createMultiUserAuth,
+  createOwnerAuth,
+  type MultiUserAuthOptions,
+  type OwnerAuthOptions,
+} from "@santi020k/auth-cloudflare";
 import { checkAuthSchema, checkOwnerAuthSchema } from "@santi020k/auth-cloudflare/schema";
 
 declare const options: OwnerAuthOptions;
 declare const multiUserOptions: MultiUserAuthOptions;
 const auth = createOwnerAuth(options);
 const multiUserAuth = createMultiUserAuth(multiUserOptions);
-void createOwnerAuthClient({ authServerURL: "https://auth.example.com" });
-void createApplicationAuthClient({ authServerURL: "https://auth.example.com" });
-void createOwnerAuthMiddleware(auth);
-void createAuthMiddleware(multiUserAuth);
+const identity: AuthSessionIdentity | null = await auth.resolveSession(new Headers());
+void identity?.sessionId.length;
+void multiUserAuth.policy.baseURL;
 void checkOwnerAuthSchema(options.database);
 void checkAuthSchema(options.database);
 `,
       );
-      for (const [index, honoVersion] of (await supportedHonoVersions(packageDirectory)).entries()) {
+      const installed = await readManifest(resolve(packageDirectory, "package.json"));
+      assert.deepEqual(Object.keys(installed.exports ?? {}), [".", "./schema"]);
+      for (const [index, typesVersion] of (await supportedWorkersTypesVersions(packageDirectory)).entries()) {
         try {
           await execFileAsync(
             "npm",
@@ -105,27 +114,23 @@ void checkAuthSchema(options.database);
               "--no-audit",
               "--no-fund",
               ...(index === 0 ? [tarballPath] : []),
-              `hono@${honoVersion}`,
+              `${WORKERS_TYPES}@${typesVersion}`,
             ],
             { cwd: temporaryDirectory, timeout: 180_000 },
           );
         } catch (error: unknown) {
-          throw commandError(error, `npm install failed with Hono ${honoVersion}`);
+          throw commandError(error, `npm install failed with ${WORKERS_TYPES} ${typesVersion}`);
         }
         assert.equal(
-          (await readManifest(resolve(temporaryDirectory, "node_modules/hono/package.json"))).version,
-          honoVersion,
-        );
-        assert.ok(
-          (await readFile(resolve(temporaryDirectory, "node_modules/@cloudflare/workers-types/package.json")))
-            .byteLength > 0,
+          (await readManifest(resolve(temporaryDirectory, "node_modules", WORKERS_TYPES, "package.json"))).version,
+          typesVersion,
         );
         try {
           await execFileAsync(resolve(packageDirectory, "node_modules/.bin/tsc"), ["--project", "tsconfig.json"], {
             cwd: temporaryDirectory,
           });
         } catch (error: unknown) {
-          throw commandError(error, `Type check failed with Hono ${honoVersion}`);
+          throw commandError(error, `Type check failed with ${WORKERS_TYPES} ${typesVersion}`);
         }
       }
     } finally {

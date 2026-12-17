@@ -1,7 +1,9 @@
 name: PR labeler
 
+# GitHub blocks `pull_request_target` on public repositories by default. `pull_request` runs the
+# labeler with a token scoped to this repository, so pull requests from forks are skipped.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -11,6 +13,7 @@ permissions:
 jobs:
   label:
     name: Label changed surfaces
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

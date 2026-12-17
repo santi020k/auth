@@ -11,7 +11,6 @@
 
 <p align="center">
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-13967e?style=flat-square" alt="License: MIT"></a>
-  <a href="package.json"><img src="https://img.shields.io/badge/workspace-Private-246548?style=flat-square" alt="Workspace: Private"></a>
 </p>
 
 <p align="center">
@@ -43,7 +42,7 @@ The optional prefix changes every table, foreign-key reference, and index. Use t
 ```ts
 import { planAuthSchemaUpgrade } from "@santi020k/auth-migrations";
 
-const plan = planAuthSchemaUpgrade(0, undefined, { tablePrefix: "planner_v2" });
+const plan = planAuthSchemaUpgrade({ fromVersion: 0, tablePrefix: "planner_v2" });
 // plan.sql: statements introduced by every version after 0 up to the latest
 // plan.steps: the AuthSchemaMigrationStep entries that contributed those statements
 ```
@@ -78,6 +77,9 @@ in `AUTH_AGENT_ACCESS_TABLES`, are allowed. This check does not verify their str
 
 ## Agent access
 
+> **Preview.** The agent migrations live in the `@santi020k/auth-migrations/agent` entry point and are marked
+> `@experimental`. They can change in a minor release until agent access is stable.
+
 After installing the base schema, generate one migration per missing component. Use the application's existing
 table prefix for every component, or omit `--prefix` for an unprefixed installation. Review and apply the files
 in order through the application's migration workflow.
@@ -102,7 +104,7 @@ The TypeScript API returns the same SQL. For tools that accept one statement at 
 `generateAuthAgentMigrationStatements` preserves the entire trigger body as a single statement.
 
 ```ts
-import { generateAuthAgentMigration } from "@santi020k/auth-migrations";
+import { generateAuthAgentMigration } from "@santi020k/auth-migrations/agent";
 
 const sql = generateAuthAgentMigration({ component: "session-revocation", tablePrefix: "planner_v2" });
 ```
@@ -119,8 +121,11 @@ with `--out`) and never opens a network or database connection itself.
 ```sh
 auth-migrations generate --prefix planner_v2 --out migrations/0001_auth.sql
 auth-migrations plan --from 0 --to 1 --prefix planner_v2
-auth-migrations check --tables "$(cat table-names.txt)" --prefix planner_v2 --version 1
+auth-migrations check --tables "$(cat table-names.txt)" --prefix planner_v2 --applied-version 1
 ```
+
+`generate --to <version>` prints the schema as of that version (default: the latest). `plan --from <version>` prints
+only the statements added after the version the application has already applied.
 
 `check` reads table names from stdin (comma- or newline-separated) when `--tables` is omitted, so it can sit at the end
 of a pipeline built from the consumer's own trusted database tooling, for example:
@@ -128,10 +133,10 @@ of a pipeline built from the consumer's own trusted database tooling, for exampl
 ```sh
 wrangler d1 execute planner_db --command "SELECT name FROM sqlite_master WHERE type='table'" --json \
   | jq -r '.[0].results[].name' \
-  | auth-migrations check --prefix planner_v2 --version 1
+  | auth-migrations check --prefix planner_v2 --applied-version 1
 ```
 
-Supply `--version` from the consuming application's migration journal, not from untrusted request data. `check` exits
+Supply `--applied-version` from the consuming application's migration journal, not from untrusted request data. `check` exits
 `0` only when both the schema shape and version are `"up-to-date"`, so it can gate a deploy step without the CLI ever
 touching the database directly.
 

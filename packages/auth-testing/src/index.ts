@@ -1,9 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import {
-  type AuthMigrationOptions,
-  createAuthD1Migration,
-  generateAuthAgentMigrationStatements,
-} from "@santi020k/auth-migrations";
+import { type AuthMigrationOptions, createAuthD1Migration } from "@santi020k/auth-migrations";
+import { generateAuthAgentMigrationStatements } from "@santi020k/auth-migrations/agent";
 import { Miniflare } from "miniflare";
 
 export interface AuthD1TestHarness {
@@ -12,23 +9,118 @@ export interface AuthD1TestHarness {
 }
 
 export interface AuthD1TestHarnessOptions extends AuthMigrationOptions {
-  /** Opt into the connector schema and session revocation trigger in the isolated test database. */
+  /**
+   * Preview: opt into the connector schema and session revocation trigger in the isolated test database.
+   *
+   * @experimental
+   */
   agentAccess?: { actionApprovals?: boolean };
   compatibilityDate?: string;
   databaseName?: string;
-  migration?: string;
+  /**
+   * Replaces the base schema. Pass a whole migration file as one string, or complete statements as an array. A string
+   * is split on semicolons outside quoted text, comments and trigger bodies.
+   */
+  migration?: string | readonly string[];
 }
 
+const IDENTIFIER_CHARACTER = /[A-Za-z0-9_$]/u;
+const CLOSING_QUOTES: Readonly<Record<string, string>> = { '"': '"', "'": "'", "[": "]", "`": "`" };
+
+interface SkippedText {
+  end: number;
+  keep: boolean;
+}
+
+function commentEnd(sql: string, index: number): SkippedText | null {
+  const opening = sql.slice(index, index + 2);
+  if (opening === "--") {
+    const end = sql.indexOf("\n", index);
+    return { end: end === -1 ? sql.length : end, keep: false };
+  }
+  if (opening !== "/*") return null;
+  const end = sql.indexOf("*/", index + 2);
+  return { end: end === -1 ? sql.length : end + 2, keep: false };
+}
+
+function quotedEnd(sql: string, index: number): SkippedText | null {
+  const quote = CLOSING_QUOTES[sql.charAt(index)];
+  if (quote === undefined) return null;
+  let end = index + 1;
+  while (end < sql.length) {
+    if (sql.charAt(end) !== quote) end += 1;
+    // A doubled quote inside the literal is an escaped quote.
+    else if (quote !== "]" && sql.charAt(end + 1) === quote) end += 2;
+    else return { end: end + 1, keep: true };
+  }
+  return { end: sql.length, keep: true };
+}
+
+function wordEnd(sql: string, index: number): number {
+  let end = index;
+  while (end < sql.length && IDENTIFIER_CHARACTER.test(sql.charAt(end))) end += 1;
+  return end;
+}
+
+/** Tracks `BEGIN`, `CASE` and `END` inside a `CREATE [TEMP] TRIGGER` statement, where semicolons do not end it. */
+class StatementBlocks {
+  private depth = 0;
+  private readonly words: string[] = [];
+
+  get open(): boolean {
+    return this.depth > 0;
+  }
+
+  add(word: string): void {
+    const upper = word.toUpperCase();
+    this.words.push(upper);
+    if (!this.isTrigger()) return;
+    if (upper === "BEGIN" || upper === "CASE") this.depth += 1;
+    else if (upper === "END") this.depth = Math.max(0, this.depth - 1);
+  }
+
+  private isTrigger(): boolean {
+    const [first, second, third] = this.words;
+    if (first !== "CREATE") return false;
+    const temporary = second === "TEMP" || second === "TEMPORARY";
+    return (temporary ? third : second) === "TRIGGER";
+  }
+}
+
+/** Splits SQL into complete statements. Semicolons in quoted text, comments and trigger bodies stay in place. */
 function splitSqlStatements(sql: string): string[] {
-  return sql
-    .split(";")
-    .map((statement) => statement.trim())
-    .filter(Boolean);
+  const statements: string[] = [];
+  let current = "";
+  let blocks = new StatementBlocks();
+  let index = 0;
+  const finish = () => {
+    if (current.trim()) statements.push(current.trim());
+    current = "";
+    blocks = new StatementBlocks();
+  };
+  while (index < sql.length) {
+    const skipped = commentEnd(sql, index) ?? quotedEnd(sql, index);
+    const end = skipped?.end ?? wordEnd(sql, index);
+    if (skipped) {
+      current += skipped.keep ? sql.slice(index, end) : " ";
+    } else if (end > index) {
+      blocks.add(sql.slice(index, end));
+      current += sql.slice(index, end);
+    } else if (sql.charAt(index) === ";" && !blocks.open) {
+      finish();
+    } else {
+      current += sql.charAt(index);
+    }
+    index = Math.max(end, index + 1);
+  }
+  finish();
+  return statements;
 }
 
 function harnessSchema(options: AuthD1TestHarnessOptions): string[] {
   const names = options.tablePrefix === undefined ? {} : { tablePrefix: options.tablePrefix };
-  const statements = splitSqlStatements(options.migration ?? createAuthD1Migration(names));
+  const migration = options.migration ?? createAuthD1Migration(names);
+  const statements = typeof migration === "string" ? splitSqlStatements(migration) : [...migration];
   if (options.agentAccess) {
     // The revocation trigger contains semicolons. Pass the complete statement to D1.
     statements.push(...generateAuthAgentMigrationStatements({ ...names, component: "access" }));
@@ -113,18 +205,50 @@ export function createAuthJsonRequest(options: AuthJsonRequestOptions): Request 
   });
 }
 
+interface ResponseCookie {
+  name: string;
+  pair: string;
+}
+
+function isRemoval(attributes: readonly string[], value: string): boolean {
+  if (value === "") return true;
+  return attributes.some((attribute) => {
+    const [name = "", setting = ""] = attribute.split("=", 2).map((part) => part.trim());
+    const lowered = name.toLowerCase();
+    if (lowered === "max-age") return Number(setting) <= 0;
+    return lowered === "expires" && Date.parse(setting) <= Date.now();
+  });
+}
+
 /**
- * Extracts the first cookie's name=value pair. Uses `getSetCookie()` rather than
- * `get("Set-Cookie")`, whose single-string return value comma-joins multiple Set-Cookie
- * headers (for example a session cookie alongside a WebAuthn challenge cookie) into one
- * string that a naive `;`-split can parse incorrectly.
+ * Reads each `Set-Cookie` header separately with `getSetCookie()`: `get("Set-Cookie")` joins them with commas, which
+ * a naive split parses incorrectly. Cookies the response deletes are left out.
  */
-export function readResponseCookie(response: Response): string {
-  const [setCookie] = response.headers.getSetCookie();
-  if (!setCookie) throw new Error("auth_test_cookie_missing");
-  const cookie = setCookie.split(";", 1)[0];
+function responseCookies(response: Response): ResponseCookie[] {
+  const cookies: ResponseCookie[] = [];
+  for (const header of response.headers.getSetCookie()) {
+    const [pair = "", ...attributes] = header.split(";").map((part) => part.trim());
+    const separator = pair.indexOf("=");
+    if (separator < 1) continue;
+    const name = pair.slice(0, separator);
+    if (isRemoval(attributes, pair.slice(separator + 1))) continue;
+    cookies.push({ name, pair });
+  }
+  return cookies;
+}
+
+/** Returns the `name=value` pair of the named cookie the response sets. */
+export function readResponseCookie(response: Response, name: string): string {
+  const cookie = responseCookies(response).find((candidate) => candidate.name === name);
   if (!cookie) throw new Error("auth_test_cookie_missing");
-  return cookie;
+  return cookie.pair;
+}
+
+/** Returns every cookie the response sets as one `Cookie` request header value, as a browser would send them back. */
+export function readResponseCookies(response: Response): string {
+  const cookies = responseCookies(response);
+  if (cookies.length === 0) throw new Error("auth_test_cookie_missing");
+  return cookies.map((cookie) => cookie.pair).join("; ");
 }
 
 export interface AuthContractFixtureOptions {
@@ -388,9 +512,13 @@ export function createConsumerIsolationFixtures(
   ];
 }
 
+/**
+ * A manual clock. `now()` returns epoch milliseconds, the shape every Auth package accepts: pass `clock.now()` to a
+ * per-call `now` option, and `clock.now` itself to a middleware `now` option.
+ */
 export interface AuthTestClock {
   advance(milliseconds: number): void;
-  now(): Date;
+  now(): number;
 }
 
 export function createAuthTestClock(initial: Date | number = 0): AuthTestClock {
@@ -402,7 +530,7 @@ export function createAuthTestClock(initial: Date | number = 0): AuthTestClock {
       timestamp += milliseconds;
       if (!Number.isSafeInteger(timestamp)) throw new Error("auth_test_clock_invalid");
     },
-    now: () => new Date(timestamp),
+    now: () => timestamp,
   };
 }
 
@@ -449,9 +577,12 @@ export function createWebAuthnBoundaryFixtures(
   origin: string,
   challenge = "fixture-challenge",
 ): WebAuthnBoundaryFixtures {
-  const resolved = new URL(origin);
-  if (resolved.origin !== origin || resolved.protocol !== "https:")
+  const resolved = URL.canParse(origin) ? new URL(origin) : null;
+  // Browsers accept WebAuthn over plain HTTP only on the local hosts the other Auth packages also accept.
+  const local = resolved !== null && ["localhost", "127.0.0.1", "[::1]"].includes(resolved.hostname);
+  if (resolved?.origin !== origin || (resolved.protocol !== "https:" && !(local && resolved.protocol === "http:"))) {
     throw new Error("auth_test_webauthn_origin_invalid");
+  }
   return {
     crossOrigin: webAuthnClientData("webauthn.get", challenge, origin, true),
     validAuthentication: webAuthnClientData("webauthn.get", challenge, origin),

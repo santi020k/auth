@@ -1,5 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import { createMultiUserAuth, type MultiUserAuthInstance, normalizeOwnerEmail } from "@santi020k/auth-cloudflare";
+import { createMultiUserAuth, type MultiUserAuthInstance, normalizeAuthEmail } from "@santi020k/auth-cloudflare";
 import { createHonoAuthHandler, createRequireHonoMachineAuth } from "@santi020k/auth-hono";
 import { type Context, Hono } from "hono";
 
@@ -52,7 +52,7 @@ async function writeMailbox(
     `INSERT INTO playground_mailbox (id, email, otp, createdAt) VALUES (?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET email = excluded.email, otp = excluded.otp, createdAt = excluded.createdAt`,
   )
-    .bind(id, normalizeOwnerEmail(email), secret, Date.now())
+    .bind(id, normalizeAuthEmail(email), secret, Date.now())
     .run();
 }
 
@@ -65,7 +65,7 @@ app.post("/api/dev/revoke-owner", async (context) => {
     `INSERT INTO playground_mailbox (id, email, otp, createdAt) VALUES (?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET email = excluded.email, otp = excluded.otp, createdAt = excluded.createdAt`,
   )
-    .bind("owner-access", normalizeOwnerEmail(context.env.OWNER_EMAIL), "revoked", Date.now())
+    .bind("owner-access", normalizeAuthEmail(context.env.OWNER_EMAIL), "revoked", Date.now())
     .run();
   return context.json({ success: true }, 200, { "Cache-Control": "no-store" });
 });
@@ -94,7 +94,7 @@ function machineSuccessResponse(context: Context<{ Bindings: Bindings }>): Respo
 app.get("/api/dev/machine", machineSuccessResponse);
 
 async function authorizePlaygroundEmail(context: Context<{ Bindings: Bindings }>, email: string): Promise<boolean> {
-  if (normalizeOwnerEmail(email) !== normalizeOwnerEmail(context.env.OWNER_EMAIL)) return false;
+  if (normalizeAuthEmail(email) !== normalizeAuthEmail(context.env.OWNER_EMAIL)) return false;
   const revoked = await context.env.AUTH_DB.prepare("SELECT id FROM playground_mailbox WHERE id = ?")
     .bind("owner-access")
     .first<{ id: string }>();

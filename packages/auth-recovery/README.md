@@ -11,7 +11,6 @@
 
 <p align="center">
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-13967e?style=flat-square" alt="License: MIT"></a>
-  <a href="package.json"><img src="https://img.shields.io/badge/workspace-Private-246548?style=flat-square" alt="Workspace: Private"></a>
 </p>
 
 <p align="center">
@@ -20,7 +19,8 @@
   <a href="#resources">Resources</a>
 </p>
 
-**On this page:** [Usage](#usage) · [Workspace commands](#workspace-commands) · [Resources](#resources)
+**On this page:** [Usage](#usage) · [API](#api) · [Errors](#errors) · [Workspace commands](#workspace-commands) ·
+[Resources](#resources)
 
 Web Crypto-compatible, consumer-owned one-time recovery-code primitives. Codes use an unambiguous uppercase alphabet,
 carry approximately 99 bits of entropy, and are displayed as four groups of five characters. Storage receives only a
@@ -58,6 +58,25 @@ rotation requires an explicit forward-recovery plan because existing digests wil
 This package does not decide who may recover an account. Identity proof, owner/admin authority, rate limits, alerts,
 audit records, session revocation, UI, and support procedures remain consumer-owned. A valid code should normally be
 followed by revoking existing sessions and completing the application's documented recovery ceremony.
+
+## API
+
+| Export                       | Use it to                                                                                                |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `issueRecoveryCodes(...)`    | Generate `count` distinct codes (default 10, at most 50), store their digests, and return the plaintext. |
+| `consumeRecoveryCode(...)`   | Normalize a submitted code and consume its digest atomically. Returns `false` for an unknown code.       |
+| `generateRecoveryCode(...)`  | Generate one code, for a store that issues codes one at a time.                                          |
+| `normalizeRecoveryCode(...)` | Uppercase a submitted code, drop separators and whitespace, and validate its alphabet and length.        |
+| `digestRecoveryCode(...)`    | Compute the stored `v1.` digest for a subject, code and pepper, for example to migrate existing records. |
+
+Every function accepts an optional `crypto` implementation with `getRandomValues` and `subtle`; the default is the
+global Web Crypto object. Tests can pass a deterministic implementation to get fixed codes.
+
+## Errors
+
+Thrown errors carry a stable code as their message: `auth_recovery_subject_invalid`, `auth_recovery_pepper_too_short`,
+`auth_recovery_code_count_invalid` and `auth_recovery_code_invalid`. `consumeRecoveryCode` returns `false` instead of
+throwing when a submitted code is malformed or does not match.
 
 ## Workspace commands
 

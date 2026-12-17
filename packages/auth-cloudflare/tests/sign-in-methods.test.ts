@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-import { type AuthD1TestHarness, createAuthD1TestHarness, readResponseCookie } from "@santi020k/auth-testing";
+import { type AuthD1TestHarness, createAuthD1TestHarness, readResponseCookies } from "@santi020k/auth-testing";
 
 import {
   type AuthMagicLinkEmail,
@@ -159,7 +159,7 @@ void describe("magic links", () => {
     const signIn = await auth.handler(post("/magic-link/verify", { token }));
     assert.equal(signIn.status, 200, await signIn.clone().text());
     assert.deepEqual(await signIn.clone().json(), { success: true });
-    const session = await auth.resolveSession(new Headers({ Cookie: readResponseCookie(signIn) }));
+    const session = await auth.resolveSession(new Headers({ Cookie: readResponseCookies(signIn) }));
     assert.equal(session?.email, "link@example.com");
     const user = await harness?.database
       .prepare("SELECT name, emailVerified FROM user WHERE email = ?")
@@ -234,6 +234,26 @@ void describe("magic links", () => {
     assert.deepEqual(events, [
       { email: "failing@example.com", type: "magic_link_requested" },
       { email: "failing@example.com", type: "magic_link_delivery_failed" },
+    ]);
+  });
+
+  void it("reports a throttled link request without changing the response", async () => {
+    const auth = createAuth({ emailOtpRateLimit: { max: 1, window: 600 }, magicLink });
+    const ip = { "CF-Connecting-IP": "10.1.9.9" };
+    const request = async (): Promise<void> => {
+      const response = await auth.handler(post("/sign-in/magic-link", { email: "throttled@example.com" }, ip));
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { success: true });
+      await settle();
+    };
+    delivered.length = 0;
+    events.length = 0;
+    await request();
+    await request();
+    assert.equal(delivered.length, 1);
+    assert.deepEqual(events, [
+      { email: "throttled@example.com", type: "magic_link_requested" },
+      { email: "throttled@example.com", type: "magic_link_request_throttled" },
     ]);
   });
 
@@ -324,7 +344,7 @@ void describe("OpenID Connect providers", () => {
     const callback = new URL(`${origin}/api/auth/callback/acme`);
     callback.searchParams.set("code", "code");
     callback.searchParams.set("state", authorization.searchParams.get("state") ?? "");
-    const headers = requestHeaders({ Cookie: readResponseCookie(start) });
+    const headers = requestHeaders({ Cookie: readResponseCookies(start) });
     headers.delete("Origin");
     const response = await auth.handler(new Request(callback, { headers }));
     return { authorization, response };

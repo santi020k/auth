@@ -3,10 +3,16 @@ import { createHmac } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import type { D1Database } from "@cloudflare/workers-types";
-import { type AuthD1TestHarness, createAuthD1TestHarness, readResponseCookie } from "@santi020k/auth-testing";
+import { type AuthD1TestHarness, createAuthD1TestHarness, readResponseCookies } from "@santi020k/auth-testing";
 import { Hono } from "hono";
 
-import { type AuthSecurityEvent, createMultiUserAuth, createOwnerAuth, type OwnerAuthInstance } from "../src/index.js";
+import {
+  type AuthSecurityEvent,
+  createMultiUserAuth,
+  createOwnerAuth,
+  type OwnerAuthInstance,
+  type OwnerAuthOptions,
+} from "../src/index.js";
 
 const origin = "http://127.0.0.1:8787";
 const ownerEmail = "owner@example.com";
@@ -140,7 +146,7 @@ void describe("Cloudflare D1 integration", () => {
 
     const signInResponse = await app.request(authRequest("/sign-in/email-otp", { email: ownerEmail, otp: code }));
     assert.equal(signInResponse.status, 200, await signInResponse.clone().text());
-    const cookie = readResponseCookie(signInResponse);
+    const cookie = readResponseCookies(signInResponse);
 
     const session = await auth.resolveSession(new Headers({ Cookie: cookie }));
     assert.ok(session);
@@ -504,7 +510,7 @@ void describe("Cloudflare D1 integration", () => {
       assert.ok(otp);
       const signInResponse = await multiUserApp.request(authRequest("/sign-in/email-otp", { email, otp }));
       assert.equal(signInResponse.status, 200, await signInResponse.clone().text());
-      return readResponseCookie(signInResponse);
+      return readResponseCookies(signInResponse);
     }
 
     const firstCookie = await signIn("first@example.com");
@@ -727,7 +733,7 @@ void describe("Cloudflare D1 integration", () => {
         await waitForBackgroundEffect(() => otp !== "");
         const signInResponse = await managedAuth.handler(authRequest("/sign-in/email-otp", { email: ownerEmail, otp }));
         assert.equal(signInResponse.status, 200, await signInResponse.clone().text());
-        const cookie = readResponseCookie(signInResponse);
+        const cookie = readResponseCookies(signInResponse);
         const identity = await managedAuth.resolveSession(new Headers({ Cookie: cookie }));
         assert.ok(identity);
         return { cookie, sessionId: identity.sessionId, userId: identity.userId };
@@ -767,6 +773,253 @@ void describe("Cloudflare D1 integration", () => {
       assert.ok(events.some((event) => event.type === "request_origin_rejected"));
     } finally {
       await isolatedHarness.dispose();
+    }
+  });
+});
+
+void describe("per-address, per-network, and request-size protections", () => {
+  const testSecret = "integration-test-secret-that-is-at-least-32-characters";
+
+  async function createProtectedAuth(
+    tablePrefix: string,
+    overrides: Pick<OwnerAuthOptions, "emailAddressRateLimit" | "emailOtpAttemptLimit" | "magicLink"> = {},
+  ): Promise<{
+    delivered: string[];
+    events: AuthSecurityEvent[];
+    harness: AuthD1TestHarness;
+    instance: OwnerAuthInstance;
+  }> {
+    const isolatedHarness = await createAuthD1TestHarness({ tablePrefix });
+    const delivered: string[] = [];
+    const events: AuthSecurityEvent[] = [];
+    const instance = createOwnerAuth({
+      appName: "Protection integration test",
+      baseURL: origin,
+      cookiePrefix: `integration-${tablePrefix}`,
+      database: isolatedHarness.database,
+      onSecurityEvent: (event) => {
+        events.push(event);
+      },
+      ownerEmail,
+      secret: testSecret,
+      sendVerificationOTP: ({ otp }) => {
+        delivered.push(otp);
+        return Promise.resolve();
+      },
+      tablePrefix,
+      waitUntil: waitUntilForTest,
+      ...overrides,
+    });
+    return { delivered, events, harness: isolatedHarness, instance };
+  }
+
+  async function requestCode(instance: OwnerAuthInstance, delivered: string[]): Promise<string> {
+    const count = delivered.length;
+    const response = await instance.handler(
+      authRequest("/email-otp/send-verification-otp", { email: ownerEmail, type: "sign-in" }),
+    );
+    assert.equal(response.status, 200);
+    await waitForBackgroundEffect(() => delivered.length > count);
+    const otp = delivered.at(-1);
+    assert.ok(otp);
+    return otp;
+  }
+
+  void it("caps the codes and links one address receives, however many IP addresses ask", async () => {
+    const links: string[] = [];
+    const {
+      delivered,
+      events,
+      harness: isolated,
+      instance,
+    } = await createProtectedAuth("addressed", {
+      emailAddressRateLimit: { max: 2, window: 3600 },
+      magicLink: {
+        confirmationPath: "/sign-in/link",
+        sendMagicLink: ({ url }) => {
+          links.push(url);
+          return Promise.resolve();
+        },
+      },
+    });
+    try {
+      // Every request comes from a different IP address, so only the per-address limit applies.
+      for (const path of [
+        "/email-otp/send-verification-otp",
+        "/sign-in/magic-link",
+        "/email-otp/send-verification-otp",
+      ]) {
+        const response = await instance.handler(authRequest(path, { email: ownerEmail, type: "sign-in" }));
+        assert.equal(response.status, 200);
+        assert.deepEqual(await response.json(), { success: true });
+      }
+      await Promise.all(backgroundTasks);
+      assert.equal(delivered.length + links.length, 2);
+      const throttled = events.filter(
+        (event) => event.type === "email_otp_request_throttled" || event.type === "magic_link_request_throttled",
+      );
+      assert.equal(throttled.length, 1);
+      const keys = await isolated.database
+        .prepare('SELECT "key" FROM "addressed_rateLimit" WHERE "key" LIKE \'email-send:%\'')
+        .all<{ key: string }>();
+      assert.equal(keys.results.length, 1);
+      assert.equal(keys.results[0]?.key.includes(ownerEmail), false);
+    } finally {
+      await isolated.dispose();
+    }
+  });
+
+  void it("stops checking an address's codes after too many attempts and resets after a sign-in", async () => {
+    const {
+      delivered,
+      events,
+      harness: isolated,
+      instance,
+    } = await createProtectedAuth("attempts", {
+      emailOtpAttemptLimit: { max: 2, window: 3600 },
+    });
+    const signIn = (otp: string) => instance.handler(authRequest("/sign-in/email-otp", { email: ownerEmail, otp }));
+    const attemptRows = async () =>
+      (
+        await isolated.database
+          .prepare('SELECT COUNT(*) AS count FROM "attempts_rateLimit" WHERE "key" LIKE \'email-attempt:%\'')
+          .first<{ count: number }>()
+      )?.count;
+    try {
+      let otp = await requestCode(instance, delivered);
+      const wrong = otp === "000000" ? "111111" : "000000";
+      assert.equal((await signIn(wrong)).status, 400);
+      assert.equal((await signIn(otp)).status, 200);
+      assert.equal(await attemptRows(), 0);
+
+      otp = await requestCode(instance, delivered);
+      assert.equal((await signIn(wrong)).status, 400);
+      assert.equal((await signIn(wrong)).status, 400);
+      const blocked = await signIn(otp);
+      assert.equal(blocked.status, 400);
+      assert.deepEqual(await blocked.json(), { code: "INVALID_OTP", message: "Invalid OTP" });
+      await waitForBackgroundEffect(() => events.some((event) => event.type === "email_otp_verification_throttled"));
+
+      // The blocked attempt never reached the code, so the code still works once the window ends.
+      await isolated.database
+        .prepare('UPDATE "attempts_rateLimit" SET "lastRequest" = 0 WHERE "key" LIKE \'email-attempt:%\'')
+        .run();
+      assert.equal((await signIn(otp)).status, 200);
+    } finally {
+      await isolated.dispose();
+    }
+  });
+
+  void it("counts every IPv6 address in one /64 as one client", async () => {
+    const { harness: isolated, instance } = await createProtectedAuth("network");
+    const request = (address: string) =>
+      new Request(`${origin}/api/auth/email-otp/send-verification-otp`, {
+        body: JSON.stringify({ email: "not-the-owner@example.com", type: "sign-in" }),
+        headers: { "CF-Connecting-IP": address, "Content-Type": "application/json", Origin: origin },
+        method: "POST",
+      });
+    try {
+      for (let index = 1; index <= 20; index += 1) {
+        assert.equal((await instance.handler(request(`2001:db8:1:2::${index.toString(16)}`))).status, 200);
+      }
+      assert.equal((await instance.handler(request("2001:0DB8:0001:0002:ffff:ffff:ffff:ffff"))).status, 429);
+      assert.equal((await instance.handler(request("2001:db8:1:3::1"))).status, 200);
+    } finally {
+      await isolated.dispose();
+    }
+  });
+
+  void it("refuses authentication bodies over 64 KiB", async () => {
+    const oversized = await auth.handler(
+      authRequest("/sign-in/email-otp", { email: ownerEmail, otp: "123456", padding: "x".repeat(70 * 1024) }),
+    );
+    assert.equal(oversized.status, 413);
+    assert.deepEqual(await oversized.json(), { code: "request_body_too_large", message: "request_body_too_large" });
+
+    const declared = authRequest("/sign-in/email-otp", { email: ownerEmail, otp: "123456" });
+    const headers = new Headers(declared.headers);
+    headers.set("Content-Length", String(1024 * 1024));
+    const response = await auth.handler(
+      new Request(declared.url, { body: await declared.arrayBuffer(), headers, method: "POST" }),
+    );
+    assert.equal(response.status, 413);
+  });
+
+  void it("reports passkey removal, requires a recent sign-in to add one, and removes them on lockout", async () => {
+    const { delivered, events, harness: isolated, instance } = await createProtectedAuth("lockout");
+    try {
+      const otp = await requestCode(instance, delivered);
+      const signIn = await instance.handler(authRequest("/sign-in/email-otp", { email: ownerEmail, otp }));
+      assert.equal(signIn.status, 200);
+      const cookie = readResponseCookies(signIn);
+      const identity = await instance.resolveSession(new Headers({ Cookie: cookie }));
+      assert.ok(identity);
+      const { userId } = identity;
+
+      const now = Date.now();
+      for (const id of ["passkey-one", "passkey-two"]) {
+        await isolated.database
+          .prepare(
+            `INSERT INTO "lockout_passkey" ("id", "publicKey", "userId", "credentialID", "counter", "deviceType", "backedUp", "createdAt")
+             VALUES (?, 'key', ?, ?, 0, 'singleDevice', 0, ?)`,
+          )
+          .bind(id, userId, `credential-${id}`, now)
+          .run();
+      }
+      await isolated.database
+        .prepare(
+          `INSERT INTO "lockout_account" ("id", "userId", "accountId", "providerId", "createdAt", "updatedAt")
+           VALUES ('linked-account', ?, 'provider-subject', 'github', ?, ?)`,
+        )
+        .bind(userId, now, now)
+        .run();
+
+      const removal = await instance.handler(
+        new Request(`${origin}/api/auth/passkey/delete-passkey`, {
+          body: JSON.stringify({ id: "passkey-one" }),
+          headers: {
+            "CF-Connecting-IP": "192.0.2.80",
+            Cookie: cookie,
+            "Content-Type": "application/json",
+            Origin: origin,
+          },
+          method: "POST",
+        }),
+      );
+      assert.equal(removal.status, 200, await removal.clone().text());
+      assert.ok(
+        events.some(
+          (event) => event.type === "passkey_removed" && event.passkeyId === "passkey-one" && event.userId === userId,
+        ),
+      );
+
+      const registrationOptions = () =>
+        instance.handler(
+          new Request(`${origin}/api/auth/passkey/generate-register-options`, {
+            headers: { Cookie: cookie, Origin: origin },
+          }),
+        );
+      assert.equal((await registrationOptions()).status, 200);
+      await isolated.database
+        .prepare('UPDATE "lockout_session" SET "createdAt" = ? WHERE "userId" = ?')
+        .bind(now - 16 * 60 * 1000, userId)
+        .run();
+      assert.equal((await registrationOptions()).status, 403);
+
+      assert.equal(await instance.emergencyLockout(userId), 1);
+      assert.deepEqual(
+        events.find((event) => event.type === "emergency_lockout"),
+        { removedPasskeys: 1, removedProviderAccounts: 1, revokedSessions: 1, type: "emergency_lockout", userId },
+      );
+      for (const table of ["lockout_passkey", "lockout_account", "lockout_session"]) {
+        const remaining = await isolated.database
+          .prepare(`SELECT COUNT(*) AS count FROM "${table}" WHERE "userId" = ?`)
+          .bind(userId)
+          .first<{ count: number }>();
+        assert.equal(remaining?.count, 0, table);
+      }
+    } finally {
+      await isolated.dispose();
     }
   });
 });

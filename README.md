@@ -39,19 +39,17 @@ recovery process, and deployment.
 | Package                                                                | Responsibility                                                                       |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | [`@santi020k/auth-cloudflare`](packages/auth-cloudflare/README.md)     | Better Auth server policy for Cloudflare Workers and D1.                             |
-| [`@santi020k/auth-client`](packages/auth-client/README.md)             | Typed email OTP and passkey browser client.                                          |
-| [`@santi020k/auth-hono`](packages/auth-hono/README.md)                 | Hono route, session-resolution, and authentication middleware adapters.              |
-| [`@santi020k/auth-machine`](packages/auth-machine/README.md)           | scoped, hashed bearer credentials for non-interactive MCP and API clients.           |
-| [`@santi020k/auth-migrations`](packages/auth-migrations/README.md)     | reviewed default and prefix-isolated D1 migration generation.                        |
-| [`@santi020k/auth-email-resend`](packages/auth-email-resend/README.md) | redacted Resend delivery with English and Spanish code templates.                    |
-| [`@santi020k/auth-recovery`](packages/auth-recovery/README.md)         | subject-scoped, peppered one-time recovery-code issuance and consumption primitives. |
-| [`@santi020k/auth-testing`](packages/auth-testing/README.md)           | isolated Miniflare D1 fixtures and auth request helpers.                             |
+| [`@santi020k/auth-client`](packages/auth-client/README.md)             | Typed browser and native clients for email codes, passkeys and social sign-in.       |
+| [`@santi020k/auth-hono`](packages/auth-hono/README.md)                 | Hono session, recent sign-in, CORS and machine-credential middleware.                |
+| [`@santi020k/auth-machine`](packages/auth-machine/README.md)           | Scoped, hashed bearer credentials for non-interactive MCP and API clients.           |
+| [`@santi020k/auth-migrations`](packages/auth-migrations/README.md)     | Reviewed default and prefix-isolated D1 migrations and schema checks.                |
+| [`@santi020k/auth-email-resend`](packages/auth-email-resend/README.md) | Resend delivery with English and Spanish templates and redacted delivery hooks.      |
+| [`@santi020k/auth-recovery`](packages/auth-recovery/README.md)         | Subject-scoped, peppered one-time recovery-code issuance and consumption primitives. |
+| [`@santi020k/auth-testing`](packages/auth-testing/README.md)           | Isolated Miniflare D1 fixtures, auth request helpers and contract vectors.           |
 
-All eight packages were published together in the v0.4.0 public release. The existing `@santi020k/auth-cloudflare`
-contract and its compatibility subpaths remain supported. Sharing a package never creates a shared account system.
-
-The [v0.5.0 release plan](docs/v0.5.0-plan.md) delivers asynchronous machine-credential lookup, scope-enforcing Hono
-middleware, explicit lifecycle helpers, reusable contract fixtures, and a local-only example.
+The eight packages are released together with one version number. Version 1 is the first stable release: the
+[v1 contract](docs/v1-contract.md) lists the stable surface, the preview APIs and the support policy. Sharing a
+package never creates a shared account system.
 
 ## Workspace
 
@@ -68,8 +66,7 @@ replace an existing login system until its own migration, compatibility, recover
 
 - Website: [auth.santi020k.com](https://auth.santi020k.com)
 - Source: [github.com/santi020k/auth](https://github.com/santi020k/auth)
-- npm: all eight fixed-group packages listed above are published as experimental 0.x releases.
-- Split-package status: initial publication completed through the v0.4.0 GitHub Actions release.
+- npm: the eight packages listed above, published together from GitHub Actions with provenance.
 
 ## Develop
 
@@ -100,11 +97,8 @@ Before integrating a real application, copy and review the schema migration, con
 prefix, origin, and either `OWNER_EMAIL` or an application-owned member lookup, then connect a real transactional email
 provider. Never deploy the playground's development mailbox.
 
-Use the [consumer integration checklist](docs/consumer-integration.md) for the separate PostLens Planner and Observatory
-cutovers. Those examples intentionally show different databases, cookie prefixes, and origins.
-
-The [parent workspace adoption audit](docs/parent-workspace-audit.md) records the two additive pilots, viable next
-consumers, incompatible surfaces, and the features still missing before broader adoption.
+Use the [consumer integration checklist](docs/consumer-integration.md) for each application's cutover. Its examples
+intentionally show two applications with different databases, cookie prefixes, and origins.
 
 ## Repository verification
 
@@ -157,7 +151,8 @@ Copyright 2026 [Santiago Molina](https://santi020k.com). Licensed under MIT.
 | ------------------------------------------------------------------ | ----------------------------------------------- |
 | [`@santi020k/auth-cloudflare`](packages/auth-cloudflare/README.md) | Focused installation and usage reference.       |
 | [Upgrade guide](docs/upgrading.md)                                 | Consumer steps between releases.                |
-| [Road to v1](docs/product-plan.md#v09-to-v1)                       | v0.9 scope and evidence needed for stability.   |
+| [Product plan](docs/product-plan.md)                               | Stable scope, candidates and adoption evidence. |
+| [v1 contract](docs/v1-contract.md)                                 | Stable surface, previews and support policy.    |
 | [Documentation](docs)                                              | Project reference and operating guides.         |
 | [Repository guide](AGENTS.md)                                      | Architecture, conventions, and required checks. |
 

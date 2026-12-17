@@ -3,17 +3,18 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
 
+import { AUTH_AGENT_ACCESS_TABLES } from "../src/agent.js";
 import {
-  AUTH_AGENT_ACCESS_TABLES,
-  AUTH_D1_MIGRATION,
   AUTH_SCHEMA_MIGRATIONS,
   AUTH_SCHEMA_VERSION,
   checkAuthSchemaCompatibility,
   createAuthD1Migration,
-  normalizeAuthTablePrefix,
   planAuthSchemaUpgrade,
   resolveAuthTableNames,
 } from "../src/index.js";
+import { normalizeAuthTablePrefix } from "../src/tables.js";
+
+const AUTH_D1_MIGRATION = createAuthD1Migration();
 
 void describe("auth D1 migrations", () => {
   void it("generates the reviewed default schema", () => {
@@ -58,7 +59,7 @@ void describe("schema versioning and upgrade planning", () => {
   });
 
   void it("plans the full base schema when upgrading from version zero", () => {
-    const plan = planAuthSchemaUpgrade(0);
+    const plan = planAuthSchemaUpgrade({ fromVersion: 0 });
     assert.equal(plan.fromVersion, 0);
     assert.equal(plan.toVersion, AUTH_SCHEMA_VERSION);
     assert.equal(plan.sql, AUTH_D1_MIGRATION);
@@ -66,21 +67,27 @@ void describe("schema versioning and upgrade planning", () => {
   });
 
   void it("applies a table prefix consistently through the upgrade plan", () => {
-    const plan = planAuthSchemaUpgrade(0, undefined, { tablePrefix: "planner_v2" });
+    const plan = planAuthSchemaUpgrade({ fromVersion: 0, tablePrefix: "planner_v2" });
     assert.equal(plan.sql, createAuthD1Migration({ tablePrefix: "planner_v2" }));
   });
 
   void it("returns no steps and empty SQL when already at the target version", () => {
-    const plan = planAuthSchemaUpgrade(AUTH_SCHEMA_VERSION, AUTH_SCHEMA_VERSION);
+    const plan = planAuthSchemaUpgrade({ fromVersion: AUTH_SCHEMA_VERSION, toVersion: AUTH_SCHEMA_VERSION });
     assert.deepEqual(plan.steps, []);
     assert.equal(plan.sql, "");
   });
 
   void it("rejects an invalid or out-of-range version", () => {
-    assert.throws(() => planAuthSchemaUpgrade(-1), /auth_migration_from_version_invalid/u);
-    assert.throws(() => planAuthSchemaUpgrade(1.5), /auth_migration_from_version_invalid/u);
-    assert.throws(() => planAuthSchemaUpgrade(0, AUTH_SCHEMA_VERSION + 1), /auth_migration_to_version_invalid/u);
-    assert.throws(() => planAuthSchemaUpgrade(1, 0), /auth_migration_version_range_invalid/u);
+    assert.throws(() => planAuthSchemaUpgrade({ fromVersion: -1 }), /auth_migration_from_version_invalid/u);
+    assert.throws(() => planAuthSchemaUpgrade({ fromVersion: 1.5 }), /auth_migration_from_version_invalid/u);
+    assert.throws(
+      () => planAuthSchemaUpgrade({ fromVersion: 0, toVersion: AUTH_SCHEMA_VERSION + 1 }),
+      /auth_migration_to_version_invalid/u,
+    );
+    assert.throws(
+      () => planAuthSchemaUpgrade({ fromVersion: 1, toVersion: 0 }),
+      /auth_migration_version_range_invalid/u,
+    );
   });
 });
 

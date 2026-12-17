@@ -11,7 +11,6 @@
 
 <p align="center">
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-13967e?style=flat-square" alt="License: MIT"></a>
-  <a href="package.json"><img src="https://img.shields.io/badge/workspace-Private-246548?style=flat-square" alt="Workspace: Private"></a>
 </p>
 
 <p align="center">
@@ -45,8 +44,12 @@ const principal = await resolveMachineBearer(request, async (credentialId) => {
 ```
 
 The authorization header, token, and 80-character credential identifier are bounded before the resolver or security
-event listener runs. Resolver errors and invalid stored records fail closed as `credential_resolution_failed` events;
-raw authorization values and provider error details are never forwarded.
+event listener runs. The `Bearer` scheme is matched in any case. Resolver errors and invalid stored records fail closed
+as `credential_resolution_failed` events; raw authorization values and provider error details are never forwarded. A
+rejection event carries `credentialId: null` when the token is too malformed to name a credential.
+
+The token digest is compared before the credential's activation, expiry and revocation, so a request with the wrong
+secret always reports `digest_mismatch` and never learns the state of a credential it cannot use.
 
 Generate a credential once with `createMachineCredential`, including a required expiry and at least one explicit scope.
 Store only its returned `record` in the server's secret configuration. Deliver the raw `token` once to the client's
@@ -61,8 +64,13 @@ listener failures never alter authentication behavior.
 `revokeMachineCredential()` is idempotent and retains audit metadata. `rotateMachineCredential()` requires an explicit
 `retirePreviousAt`, creates a cryptographically random replacement token, and returns the old record with its scheduled
 retirement. Use an overlap only when the consumer's rollout requires it. `listMachineCredentialInventory()` omits token
-digests for operator surfaces. An injectable entropy source exists for deterministic tests; production code should use
-the default `crypto.getRandomValues` implementation.
+digests for operator surfaces. `createMachineCredential` and `rotateMachineCredential` accept an optional `crypto`
+implementation with `getRandomValues` and `subtle` for deterministic tests; production code should use the default
+global Web Crypto object.
+
+Invalid input throws an `Error` whose message is a stable code: `auth_machine_credentials_invalid` for a malformed
+credential, record or option, and `auth_machine_scope_required` from `assertMachineScopes` when the principal lacks a
+required scope.
 
 Consumers remain responsible for persistence, choosing scopes, limiting which routes accept machine authentication,
 delivering raw tokens through a secret manager such as Infisical, authorizing rotation, and storing audit events. Never

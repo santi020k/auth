@@ -16,7 +16,7 @@ export default await defineConfig(
     },
   },
   {
-    ignores: ["**/dist/**", "**/dist-test/**", "apps/playground/public/app.js"],
+    ignores: [".claude/**", "**/dist/**", "**/dist-test/**", "apps/playground/public/app.js"],
   },
   {
     settings: {

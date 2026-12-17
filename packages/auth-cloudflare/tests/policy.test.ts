@@ -2,13 +2,18 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
-  enforceOwnerAuthRequest,
   isRecentAuthentication,
   normalizeAuthEmail,
-  normalizeOwnerEmail,
+  type OwnerAuthPolicy,
   type OwnerAuthPolicyOptions,
   resolveOwnerAuthPolicy,
 } from "../src/index.js";
+import { enforceAuthRequest } from "../src/request-boundary.js";
+
+/** The request checks `createOwnerAuth` runs before Better Auth, without a database. */
+function enforceOwnerAuthRequest(policy: OwnerAuthPolicy, request: Request): Promise<Response | null> {
+  return enforceAuthRequest(policy, (email) => email === policy.ownerEmail, "invalid_owner_credentials", request);
+}
 
 type SimpleOwnerAuthPolicyOptions = Extract<OwnerAuthPolicyOptions, { secret: string }>;
 
@@ -27,8 +32,6 @@ void describe("owner auth policy", () => {
   void it("normalizes the owner identity and derives an isolated relying-party ID", () => {
     const policy = resolveOwnerAuthPolicy(options());
     assert.deepEqual(policy, {
-      applicationOrigin: "https://planner.example.com",
-      authServerOrigin: "https://planner.example.com",
       basePath: "/api/auth",
       baseURL: "https://planner.example.com",
       cookiePrefix: "example-owner",
@@ -48,8 +51,7 @@ void describe("owner auth policy", () => {
       },
     });
     assert.equal(normalizeAuthEmail(" MEMBER@EXAMPLE.COM "), "member@example.com");
-    assert.equal(normalizeOwnerEmail(" OWNER@EXAMPLE.COM "), "owner@example.com");
-    assert.throws(() => normalizeAuthEmail(`${"a".repeat(243)}@example.com`), /owner_auth_email_invalid/u);
+    assert.throws(() => normalizeAuthEmail(`${"a".repeat(243)}@example.com`), /auth_email_invalid/u);
   });
 
   void it("separates the API base URL from a browser and WebAuthn origin", () => {
@@ -60,8 +62,6 @@ void describe("owner auth policy", () => {
       }),
     );
     assert.deepEqual(policy, {
-      applicationOrigin: "https://observatory.example.com",
-      authServerOrigin: "https://api.observatory.example.com",
       basePath: "/api/auth",
       baseURL: "https://api.observatory.example.com",
       cookiePrefix: "example-owner",
@@ -95,30 +95,35 @@ void describe("owner auth policy", () => {
   });
 
   void it("allows HTTP only for local development origins", () => {
-    assert.equal(resolveOwnerAuthPolicy(options({ baseURL: "http://127.0.0.1:8792" })).secureCookies, false);
+    for (const baseURL of ["http://127.0.0.1:8792", "http://localhost:8792", "http://[::1]:8792"]) {
+      assert.equal(resolveOwnerAuthPolicy(options({ baseURL })).secureCookies, false);
+    }
+    for (const baseURL of [
+      "http://planner.example.com",
+      "https://planner.example.com/path",
+      "https://planner.example.com/?next=1",
+      "https://user:pass@planner.example.com",
+      "not a url",
+    ]) {
+      assert.throws(() => resolveOwnerAuthPolicy(options({ baseURL })), /auth_origin_invalid/u);
+    }
     assert.throws(
-      () => resolveOwnerAuthPolicy(options({ baseURL: "http://planner.example.com" })),
-      /owner_auth_origin_invalid/u,
-    );
-    assert.throws(
-      () => resolveOwnerAuthPolicy(options({ baseURL: "https://planner.example.com/path" })),
-      /owner_auth_origin_invalid/u,
+      () => resolveOwnerAuthPolicy(options({ browserOrigin: "http://planner.example.com" })),
+      /auth_origin_invalid/u,
     );
   });
 
   void it("requires a unique cookie prefix and a strong application secret", () => {
-    assert.throws(() => resolveOwnerAuthPolicy(options({ cookiePrefix: "x" })), /owner_auth_cookie_prefix_invalid/u);
-    assert.throws(() => resolveOwnerAuthPolicy(options({ secret: "short" })), /owner_auth_secret_invalid/u);
+    assert.throws(() => resolveOwnerAuthPolicy(options({ cookiePrefix: "x" })), /auth_cookie_prefix_invalid/u);
+    assert.throws(() => resolveOwnerAuthPolicy(options({ secret: "short" })), /auth_secret_invalid/u);
   });
 
-  void it("retains v0.3 origin, secret-rotation, and OTP-rate-limit options", () => {
+  void it("accepts split origins, secret rotation, and a custom OTP rate limit", () => {
     const policy = resolveOwnerAuthPolicy({
-      appName: "Legacy-compatible owner workspace",
-      // eslint-disable-next-line @typescript-eslint/no-deprecated -- v0.3 compatibility coverage; remove with the alias.
-      applicationOrigin: "https://planner.example.com",
-      // eslint-disable-next-line @typescript-eslint/no-deprecated -- v0.3 compatibility coverage; remove with the alias.
-      authServerURL: "https://api.planner.example.com",
-      cookiePrefix: "legacy-owner",
+      appName: "Rotating owner workspace",
+      baseURL: "https://api.planner.example.com",
+      browserOrigin: "https://planner.example.com",
+      cookiePrefix: "rotating-owner",
       emailOtpRateLimit: { max: 4, window: 300 },
       legacySecret: "l".repeat(32),
       ownerEmail: "owner@example.com",
@@ -143,11 +148,11 @@ void describe("owner auth policy", () => {
     };
     assert.throws(
       () => Reflect.apply(resolveOwnerAuthPolicy, undefined, [simpleAndVersioned]),
-      /owner_auth_secret_options_conflict/u,
+      /auth_secret_options_conflict/u,
     );
     assert.throws(
       () => Reflect.apply(resolveOwnerAuthPolicy, undefined, [simpleAndLegacy]),
-      /owner_auth_secret_options_conflict/u,
+      /auth_secret_options_conflict/u,
     );
   });
 

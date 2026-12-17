@@ -68,6 +68,22 @@ void describe("recovery-code primitives", () => {
     assert.match(original, /^v1\.[A-Za-z0-9_-]{43}$/u);
   });
 
+  void it("keeps the stored digest and code format stable", async () => {
+    // A change here invalidates every recovery code already issued. Treat it as a breaking change.
+    assert.equal(
+      await digestRecoveryCode({ code: "BRAVE-CRASH-SPEED-TRACK", pepper: pepperA, subject: "user-a" }),
+      "v1.Pn4R1Xi1LH7fEpGhut4HII2K-N6E31jEWyCL6XxgamY",
+    );
+    const fixedCrypto = {
+      getRandomValues: <T extends ArrayBufferView | null>(array: T): T => {
+        if (array instanceof Uint8Array) array.fill(5);
+        return array;
+      },
+      subtle: crypto.subtle,
+    };
+    assert.equal(generateRecoveryCode({ crypto: fixedCrypto }), "77777-77777-77777-77777");
+  });
+
   void it("rejects invalid configuration before persistence", async () => {
     const store = new AtomicMemoryStore();
     await assert.rejects(

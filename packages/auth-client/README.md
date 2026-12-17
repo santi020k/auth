@@ -11,7 +11,6 @@
 
 <p align="center">
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-13967e?style=flat-square" alt="License: MIT"></a>
-  <a href="package.json"><img src="https://img.shields.io/badge/workspace-Private-246548?style=flat-square" alt="Workspace: Private"></a>
 </p>
 
 <p align="center">
@@ -53,7 +52,10 @@ if (sessions.ok) renderSessions(sessions.data);
 ```
 
 Both browser factories default to the current page origin and `/api/auth`. Pass an explicit `baseURL` for a separate
-API origin or when constructing a client outside the browser.
+API origin or when constructing a client outside the browser. The client applies the server's rules: `baseURL` must use
+HTTPS, or HTTP on `localhost`, `127.0.0.1` or `[::1]`, with no user name, password, path, query or fragment, and
+`basePath` must start with `/`, use only letters, digits, `/`, `_` and `-`, and not end with `/`. Anything else throws
+`auth_client_base_url_invalid` or `auth_client_base_path_invalid` when the client is created.
 
 For forms with a shared error handler, `unwrapAuthResult(await auth.requestEmailOtp(email))` returns successful data
 or throws an `Error` with the displayable message. Import `unwrapAuthResult` from the browser or native entry point.
@@ -67,7 +69,9 @@ current-session resolution; sign-out; and revoke-one, revoke-other, and revoke-a
 stored public key and credential material. Its error shape is always `{ code, message, status, diagnostic }`. Render only
 `message`: it converts browser and WebAuthn exceptions into concise recovery guidance. `diagnostic` is a separate,
 developer-only `{ code, message, name }` object that preserves the technical cause for debugging; do not render it or
-send it to logs or telemetry without applying the consumer's privacy and redaction policy. Applications still own UI
+send it to logs or telemetry without applying the consumer's privacy and redaction policy. Adding a passkey or unlinking
+a provider needs a recent sign-in; the server's `SESSION_NOT_FRESH` arrives as `recent_authentication_required`, so ask
+the user to sign in again and retry. Applications still own UI
 copy, routing, authorization, roles, invitations, account recovery, and impersonation policy. The raw typed Better Auth
 client remains available as `helpers.raw` for a protocol feature that has not earned a stable wrapper.
 

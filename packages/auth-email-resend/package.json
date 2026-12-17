@@ -1,7 +1,7 @@
 {
   "name": "@santi020k/auth-email-resend",
   "version": "0.9.0",
-  "description": "Redacted Resend delivery and localized login-code templates for Santiago-owned authentication.",
+  "description": "Resend delivery and localized templates for Better Auth sign-in codes and links, with redacted delivery hooks.",
   "license": "MIT",
   "author": {
     "name": "Santiago Molina",

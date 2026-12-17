@@ -1,12 +1,12 @@
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 
-import { requireAgentComponent } from "./agent.js";
+import { generateAuthAgentMigration } from "./agent.js";
+import { requireAgentComponent } from "./agent-sql.js";
 import {
   AUTH_SCHEMA_VERSION,
-  type AuthMigrationOptions,
+  type AuthSchemaCompatibilityOptions,
   checkAuthSchemaCompatibility,
-  generateAuthAgentMigration,
   planAuthSchemaUpgrade,
 } from "./index.js";
 
@@ -20,21 +20,22 @@ export interface CliIO {
 const USAGE = `Usage: auth-migrations <command> [options]
 
 Commands:
-  generate [--prefix <prefix>] [--version <n>] [--out <file>]
+  generate [--prefix <prefix>] [--to <version>] [--out <file>]
       Print the schema as of the given version (default: latest, ${String(AUTH_SCHEMA_VERSION)}) as D1 SQL.
 
   generate-agent --component <name> [--prefix <prefix>] [--out <file>]
-      Print one agent migration: access, session-revocation, or action-approvals.
+      Preview. Print one agent migration: access, session-revocation, or action-approvals.
       Install access and session-revocation before enabling agent access.
 
   plan --from <version> [--to <version>] [--prefix <prefix>] [--out <file>]
       Print the additive SQL needed to upgrade between two schema versions.
 
-  check [--tables <comma-separated-table-names>] [--prefix <prefix>] [--version <n>]
+  check [--tables <comma-separated-table-names>] [--prefix <prefix>] [--applied-version <version>]
       Compare an already-introspected table list against the expected schema
-      and the app-owned applied migration version. Reads table names from stdin
-      (comma- or newline-separated) when --tables is omitted. Without --version,
-      a complete table set reports "version-unknown" and cannot pass the gate.
+      and the Auth base schema version your migration journal records as applied.
+      Reads table names from stdin (comma- or newline-separated) when --tables is
+      omitted. Without --applied-version, a complete table set reports
+      "version-unknown" and cannot pass the gate.
 
 This command never connects to a database. It only prints SQL and reports; it
 never applies, mutates, or inspects a live database itself.
@@ -64,14 +65,12 @@ async function emit(io: CliIO, sql: string, out: string | undefined): Promise<vo
 async function runGenerate(argv: readonly string[], io: CliIO): Promise<number> {
   const { values } = parseArgs({
     args: [...argv],
-    options: { out: { type: "string" }, prefix: { type: "string" }, version: { type: "string" } },
+    options: { out: { type: "string" }, prefix: { type: "string" }, to: { type: "string" } },
     strict: true,
   });
   const toVersion =
-    values.version === undefined
-      ? AUTH_SCHEMA_VERSION
-      : parseVersion(values.version, "auth_migrations_cli_version_invalid");
-  const plan = planAuthSchemaUpgrade(0, toVersion, { tablePrefix: values.prefix ?? "" });
+    values.to === undefined ? AUTH_SCHEMA_VERSION : parseVersion(values.to, "auth_migrations_cli_to_invalid");
+  const plan = planAuthSchemaUpgrade({ fromVersion: 0, tablePrefix: values.prefix ?? "", toVersion });
   await emit(io, plan.sql, values.out);
   return 0;
 }
@@ -105,8 +104,11 @@ async function runPlan(argv: readonly string[], io: CliIO): Promise<number> {
   });
   if (values.from === undefined) throw new Error("auth_migrations_cli_from_required");
   const fromVersion = parseVersion(values.from, "auth_migrations_cli_from_invalid");
-  const toVersion = values.to === undefined ? undefined : parseVersion(values.to, "auth_migrations_cli_to_invalid");
-  const plan = planAuthSchemaUpgrade(fromVersion, toVersion, { tablePrefix: values.prefix ?? "" });
+  const plan = planAuthSchemaUpgrade({
+    fromVersion,
+    tablePrefix: values.prefix ?? "",
+    ...(values.to === undefined ? {} : { toVersion: parseVersion(values.to, "auth_migrations_cli_to_invalid") }),
+  });
   if (plan.steps.length === 0) {
     io.stderr(`Already at version ${String(plan.toVersion)}; nothing to apply.\n`);
     return 0;
@@ -119,19 +121,20 @@ async function runCheck(argv: readonly string[], io: CliIO): Promise<number> {
   const { values } = parseArgs({
     args: [...argv],
     options: {
+      "applied-version": { type: "string" },
       prefix: { type: "string" },
       tables: { type: "string" },
-      version: { type: "string" },
     },
     strict: true,
   });
   const raw = values.tables ?? (await io.readStdin());
-  const options = {
-    ...(values.version === undefined
+  const appliedVersion = values["applied-version"];
+  const options: AuthSchemaCompatibilityOptions = {
+    ...(appliedVersion === undefined
       ? {}
-      : { appliedVersion: parseVersion(values.version, "auth_migrations_cli_version_invalid") }),
+      : { appliedVersion: parseVersion(appliedVersion, "auth_migrations_cli_applied_version_invalid") }),
     tablePrefix: values.prefix ?? "",
-  } satisfies AuthMigrationOptions & { appliedVersion?: number };
+  };
   const report = checkAuthSchemaCompatibility(parseTableList(raw), options);
   io.stdout(`${JSON.stringify(report, null, 2)}\n`);
   return report.status === "up-to-date" ? 0 : 1;

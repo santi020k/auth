@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { generateAuthAgentMigration } from "../src/agent.js";
 import { type CliIO, runAuthMigrationsCli } from "../src/cli-lib.js";
-import { AUTH_D1_MIGRATION, createAuthD1Migration, generateAuthAgentMigration } from "../src/index.js";
+import { createAuthD1Migration } from "../src/index.js";
+
+const AUTH_D1_MIGRATION = createAuthD1Migration();
 
 function fakeIO(stdin = ""): CliIO & { files: Map<string, string>; stderrText: string[]; stdoutText: string[] } {
   return {
@@ -54,9 +57,23 @@ void describe("auth-migrations CLI", () => {
     assert.equal(io.files.get("out.sql"), createAuthD1Migration({ tablePrefix: "demo" }));
   });
 
+  void it("names the version a command means: --to for generate, --applied-version for check", async () => {
+    const generated = fakeIO();
+    assert.equal(await runAuthMigrationsCli(["generate", "--to", "1"], generated), 0);
+    assert.equal(generated.stdoutText.join(""), AUTH_D1_MIGRATION);
+    for (const argv of [
+      ["generate", "--version", "1"],
+      ["check", "--tables", "user", "--version", "1"],
+    ]) {
+      const io = fakeIO();
+      assert.equal(await runAuthMigrationsCli(argv, io), 1);
+      assert.deepEqual(io.stdoutText, []);
+    }
+  });
+
   void it("rejects an unknown schema version for generate", async () => {
     const io = fakeIO();
-    assert.equal(await runAuthMigrationsCli(["generate", "--version", "99"], io), 1);
+    assert.equal(await runAuthMigrationsCli(["generate", "--to", "99"], io), 1);
     assert.match(io.stderrText.join(""), /auth_migration_to_version_invalid/u);
   });
 
@@ -113,13 +130,13 @@ void describe("auth-migrations CLI", () => {
 
     const upToDate = fakeIO();
     const tables = "user,session,account,verification,passkey,rateLimit";
-    assert.equal(await runAuthMigrationsCli(["check", "--tables", tables, "--version", "1"], upToDate), 0);
+    assert.equal(await runAuthMigrationsCli(["check", "--tables", tables, "--applied-version", "1"], upToDate), 0);
     assert.match(upToDate.stdoutText.join(""), /"up-to-date"/u);
   });
 
   void it("reads table names from stdin when --tables is omitted", async () => {
     const io = fakeIO("user\nsession\naccount\nverification\npasskey\nrateLimit\n");
-    assert.equal(await runAuthMigrationsCli(["check", "--version", "1"], io), 0);
+    assert.equal(await runAuthMigrationsCli(["check", "--applied-version", "1"], io), 0);
     assert.match(io.stdoutText.join(""), /"up-to-date"/u);
   });
 

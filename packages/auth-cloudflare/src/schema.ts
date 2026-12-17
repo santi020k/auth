@@ -49,7 +49,7 @@ type SchemaRow =
   | { kind: "column"; tableName: string; name: string; pk: number }
   | { kind: "trigger"; tableName: string; name: string };
 
-export type OwnerAuthSchemaFinding =
+export type AuthSchemaFinding =
   | { kind: "missing_table"; table: string }
   | { column: string; kind: "missing_column"; table: string }
   | { columns: readonly string[]; index: string; kind: "missing_index"; table: string }
@@ -58,16 +58,17 @@ export type OwnerAuthSchemaFinding =
   | (AgentForeignKey & { kind: "missing_foreign_key"; table: string })
   | { kind: "missing_trigger"; table: string; trigger: string };
 
-export interface OwnerAuthSchemaCheck {
-  findings: OwnerAuthSchemaFinding[];
+export interface AuthSchemaCheck {
+  findings: AuthSchemaFinding[];
   ok: boolean;
 }
 
-export type AuthSchemaFinding = OwnerAuthSchemaFinding;
-export type AuthSchemaCheck = OwnerAuthSchemaCheck;
-
 export interface AuthSchemaCheckOptions {
-  /** Include OAuth tables, grant generation, the session revocation trigger and optionally action approvals. */
+  /**
+   * Preview: include OAuth tables, grant generation, the session revocation trigger and optionally action approvals.
+   *
+   * @experimental
+   */
   agentAccess?: { actionApprovals?: boolean };
   /** The same `tablePrefix` passed to the auth policy and the migration generator. */
   tablePrefix?: string;
@@ -218,8 +219,8 @@ function groupIndexColumns(rows: readonly IndexColumnRow[]) {
   return indexes;
 }
 
-function checkIndexes(table: ResolvedTable, rows: readonly IndexColumnRow[]): OwnerAuthSchemaFinding[] {
-  const findings: OwnerAuthSchemaFinding[] = [];
+function checkIndexes(table: ResolvedTable, rows: readonly IndexColumnRow[]): AuthSchemaFinding[] {
+  const findings: AuthSchemaFinding[] = [];
   const indexes = groupIndexColumns(rows);
   const uniqueIndexes = [...indexes.values()].filter((index) => index.unique === 1 && index.partial === 0);
   for (const uniqueConstraint of table.uniqueConstraints) {
@@ -240,11 +241,11 @@ function checkIndexes(table: ResolvedTable, rows: readonly IndexColumnRow[]): Ow
   return findings;
 }
 
-function checkForeignKeys(table: ResolvedTable, results: readonly ForeignKeyRow[]): OwnerAuthSchemaFinding[] {
+function checkForeignKeys(table: ResolvedTable, results: readonly ForeignKeyRow[]): AuthSchemaFinding[] {
   if (!table.foreignKeys?.length) return [];
   // Each expected reference is a single-column key, never just part of a composite key.
   const singleKeys = results.filter((key) => results.filter((row) => row.id === key.id).length === 1);
-  const findings: OwnerAuthSchemaFinding[] = [];
+  const findings: AuthSchemaFinding[] = [];
   for (const expected of table.foreignKeys) {
     const match = singleKeys.some(
       (key) =>
@@ -258,8 +259,8 @@ function checkForeignKeys(table: ResolvedTable, results: readonly ForeignKeyRow[
   return findings;
 }
 
-function checkTable(table: ResolvedTable, rows: readonly SchemaRow[]): OwnerAuthSchemaFinding[] {
-  const findings: OwnerAuthSchemaFinding[] = [];
+function checkTable(table: ResolvedTable, rows: readonly SchemaRow[]): AuthSchemaFinding[] {
+  const findings: AuthSchemaFinding[] = [];
   const tableInfo = rows.filter((row) => row.kind === "column");
   if (tableInfo.length === 0) return [{ kind: "missing_table", table: table.name }];
   const columnNames = new Set(tableInfo.map((column) => column.name));
@@ -283,7 +284,7 @@ function checkTable(table: ResolvedTable, rows: readonly SchemaRow[]): OwnerAuth
 export async function checkOwnerAuthSchema(
   database: D1Database,
   options: AuthSchemaCheckOptions = {},
-): Promise<OwnerAuthSchemaCheck> {
+): Promise<AuthSchemaCheck> {
   const names = resolveAuthTableNames(options.tablePrefix);
   const requiredTables = resolveRequiredTables(names);
   const agent =

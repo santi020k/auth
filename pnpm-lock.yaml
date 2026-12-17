@@ -568,13 +568,13 @@ importers:
       "@better-auth/passkey":
         specifier: "catalog:"
         version: 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.12)(kysely@0.29.6)(nanostores@1.5.3))(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(better-auth@1.7.30(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(better-call@1.4.6(zod@4.6.7))(nanostores@1.5.3)
-      "@cloudflare/workers-types":
-        specifier: "catalog:"
-        version: 5.20261210.1
       better-auth:
         specifier: "catalog:"
         version: 1.7.30(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
     devDependencies:
+      "@cloudflare/workers-types":
+        specifier: "catalog:"
+        version: 5.20261210.1
       "@santi020k/auth-testing":
         specifier: workspace:*
         version: link:../auth-testing
@@ -675,22 +675,22 @@ importers:
 
   packages/auth-testing:
     dependencies:
-      "@cloudflare/workers-types":
-        specifier: "catalog:"
-        version: 5.20261210.1
       "@santi020k/auth-migrations":
         specifier: workspace:*
         version: link:../auth-migrations
-      miniflare:
-        specifier: "catalog:"
-        version: 5.20261208.1(@types/node@26.6.12)
     devDependencies:
       "@arethetypeswrong/cli":
         specifier: "catalog:"
         version: 0.18.6
+      "@cloudflare/workers-types":
+        specifier: "catalog:"
+        version: 5.20261210.1
       "@types/node":
         specifier: "catalog:"
         version: 26.6.12
+      miniflare:
+        specifier: "catalog:"
+        version: 5.20261208.1(@types/node@26.6.12)
       publint:
         specifier: "catalog:"
         version: 0.3.25

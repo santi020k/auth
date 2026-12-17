@@ -1,11 +1,21 @@
 import type { D1Database } from "@cloudflare/workers-types";
 
+/**
+ * Preview: part of agent access, which can change in a minor release.
+ *
+ * @experimental
+ */
 export interface AuthAgentAction {
   clientId: string;
   details: Readonly<Record<string, string>>;
   expiresAt: number;
 }
 
+/**
+ * Preview: part of agent access, which can change in a minor release.
+ *
+ * @experimental
+ */
 export interface AuthAgentActionApprovals {
   /** Create an immutable request with a live MCP bearer and an application-defined action scope. */
   request(

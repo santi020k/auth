@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-import { type AuthD1TestHarness, createAuthD1TestHarness, readResponseCookie } from "@santi020k/auth-testing";
+import { type AuthD1TestHarness, createAuthD1TestHarness, readResponseCookies } from "@santi020k/auth-testing";
 
 import {
   type AuthVersionedSecret,
@@ -78,7 +78,9 @@ function createAuth(
     baseURL: origin,
     cookiePrefix,
     database: harness.database,
-    // These tests sign the same address in repeatedly; the package default allows three codes.
+    // These tests sign the same address in repeatedly; the package defaults allow three codes per IP and five per
+    // address.
+    emailAddressRateLimit: { max: 100, window: 60 },
     emailOtpRateLimit: { max: 100, window: 60 },
     nativeClients,
     ...secretOptions,
@@ -196,7 +198,7 @@ void describe("native email OTP clients", () => {
     assert.equal(signIn.status, 200, await signIn.clone().text());
     assert.equal(signIn.headers.get(NATIVE_AUTH_TOKEN_HEADER), null);
     assert.doesNotMatch(signIn.headers.get("Access-Control-Expose-Headers") ?? "", /set-auth-token/iu);
-    const cookie = readResponseCookie(signIn);
+    const cookie = readResponseCookies(signIn);
     const [cookieName, ...value] = cookie.split("=");
     assert.ok(cookieName);
     const browserValue = value.join("=");

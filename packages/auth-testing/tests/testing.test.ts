@@ -11,6 +11,7 @@ import {
   createMachineAuthContractFixtures,
   createWebAuthnBoundaryFixtures,
   readResponseCookie,
+  readResponseCookies,
 } from "../src/index.js";
 
 void describe("auth testing utilities", () => {
@@ -48,26 +49,57 @@ void describe("auth testing utilities", () => {
     assert.deepEqual(await request.json(), { email: "owner@example.com" });
   });
 
-  void it("extracts a request cookie from a successful response", () => {
+  void it("extracts a named request cookie from a successful response", () => {
     assert.equal(
-      readResponseCookie(new Response(null, { headers: { "Set-Cookie": "session=value; HttpOnly" } })),
+      readResponseCookie(new Response(null, { headers: { "Set-Cookie": "session=value; HttpOnly" } }), "session"),
       "session=value",
     );
-    assert.throws(() => readResponseCookie(new Response()), /auth_test_cookie_missing/u);
+    assert.throws(() => readResponseCookie(new Response(), "session"), /auth_test_cookie_missing/u);
+    assert.throws(() => readResponseCookies(new Response()), /auth_test_cookie_missing/u);
   });
 
-  void it("extracts the first cookie without corruption when a response sets more than one", () => {
+  void it("reads every cookie a response sets, in any order, and skips deleted ones", () => {
     // `get("Set-Cookie")` comma-joins multiple Set-Cookie headers into one string. When the first
     // cookie carries no `;`-delimited attribute (nothing to stop at before the join), a plain
     // `;`-split runs past the comma and merges both cookies into one corrupted value. Reading
     // through `getSetCookie()` keeps each header distinct regardless of its attributes.
     const response = new Response(null, {
       headers: [
-        ["Set-Cookie", "session=value"],
         ["Set-Cookie", "webauthn-challenge=abc; Path=/; Max-Age=0"],
+        ["Set-Cookie", "session=value"],
+        ["Set-Cookie", "session_data=cached; Path=/; HttpOnly"],
+        ["Set-Cookie", "stale=gone; Expires=Thu, 01 Jan 1970 00:00:00 GMT"],
       ],
     });
-    assert.equal(readResponseCookie(response), "session=value");
+    assert.equal(readResponseCookie(response, "session"), "session=value");
+    assert.equal(readResponseCookie(response, "session_data"), "session_data=cached");
+    assert.throws(() => readResponseCookie(response, "webauthn-challenge"), /auth_test_cookie_missing/u);
+    assert.equal(readResponseCookies(response), "session=value; session_data=cached");
+  });
+
+  void it("splits a migration file on statement boundaries only", async () => {
+    const harness = await createAuthD1TestHarness({
+      migration: `-- a comment; with a semicolon
+CREATE TABLE "note" ("id" TEXT PRIMARY KEY NOT NULL, "body" TEXT NOT NULL DEFAULT 'a;b', "end_at" INTEGER);
+/* block; comment */
+CREATE TABLE "log" ("id" TEXT PRIMARY KEY NOT NULL, "kind" TEXT);
+CREATE TRIGGER "note_log" AFTER INSERT ON "note"
+BEGIN
+  INSERT INTO "log" ("id", "kind") VALUES (NEW."id", CASE WHEN NEW."body" = 'x' THEN 'x;' ELSE 'other' END);
+  UPDATE "note" SET "end_at" = 1 WHERE "id" = NEW."id";
+END;
+INSERT INTO "note" ("id") VALUES ('n1');`,
+    });
+    try {
+      const note = await harness.database.prepare('SELECT "body", "end_at" FROM "note"').first();
+      assert.deepEqual(note, { body: "a;b", end_at: 1 });
+      const log = await harness.database.prepare('SELECT "kind" FROM "log"').first();
+      assert.deepEqual(log, { kind: "other" });
+    } finally {
+      await harness.dispose();
+    }
+    const statements = await createAuthD1TestHarness({ migration: ['CREATE TABLE "solo" ("id" TEXT)'] });
+    await statements.dispose();
   });
 
   void it("builds independent expiry, revocation, rate-limit, and origin contract vectors", () => {
@@ -145,7 +177,7 @@ void describe("auth testing utilities", () => {
   void it("provides a deterministic clock for expiry contracts", () => {
     const clock = createAuthTestClock(new Date("2026-01-01T00:00:00.000Z"));
     clock.advance(60_000);
-    assert.equal(clock.now().toISOString(), "2026-01-01T00:01:00.000Z");
+    assert.equal(clock.now(), Date.parse("2026-01-01T00:01:00.000Z"));
     assert.throws(() => {
       clock.advance(-1);
     }, /auth_test_clock_advance_invalid/u);
@@ -170,5 +202,9 @@ void describe("auth testing utilities", () => {
       type: "webauthn.get",
     });
     assert.throws(() => createWebAuthnBoundaryFixtures("http://app.example.com"), /auth_test_webauthn_origin_invalid/u);
+    assert.equal(
+      createWebAuthnBoundaryFixtures("http://localhost:8787").validAuthentication.origin,
+      "http://localhost:8787",
+    );
   });
 });

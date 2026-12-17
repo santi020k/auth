@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { createAuthD1TestHarness, readResponseCookie } from "@santi020k/auth-testing";
+import { createAuthD1TestHarness, readResponseCookies } from "@santi020k/auth-testing";
 
 import { type AuthSecurityEvent, createMultiUserAuth } from "../src/index.js";
 
@@ -86,7 +86,7 @@ void describe("social provider admission", () => {
       emailVerified = true;
       const verified = await signInWithProvider();
       assert.equal(verified.status, 200, await verified.clone().text());
-      const session = await auth.resolveSession(new Headers({ Cookie: readResponseCookie(verified) }));
+      const session = await auth.resolveSession(new Headers({ Cookie: readResponseCookies(verified) }));
       assert.equal(session?.email, approvedEmail);
       assert.deepEqual(await countRows(), { accounts: 1, sessions: 1, users: 1 });
 

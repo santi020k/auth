@@ -15,7 +15,7 @@
       ]
     },
     "packages/auth-cloudflare": {
-      "entry": ["src/*.ts", "tests/**/*.test.ts", "tests/subpath-types.ts", "tests/v03-compat-types.ts"]
+      "entry": ["src/index.ts", "src/schema.ts", "tests/**/*.test.ts"]
     },
     "packages/auth-client": {
       "entry": ["src/index.ts", "src/native.ts", "tests/**/*.test.ts"]
@@ -30,7 +30,7 @@
       "entry": ["src/index.ts", "tests/**/*.test.ts"]
     },
     "packages/auth-migrations": {
-      "entry": ["src/index.ts", "src/cli.ts", "tests/**/*.test.ts"]
+      "entry": ["src/index.ts", "src/agent.ts", "src/cli.ts", "tests/**/*.test.ts"]
     },
     "packages/auth-recovery": {
       "entry": ["src/index.ts", "tests/**/*.test.ts"]

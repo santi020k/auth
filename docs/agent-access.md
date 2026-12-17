@@ -24,8 +24,10 @@ const auth = createMultiUserAuth({
 
 ### Prepare the app-owned schema
 
-v0.9 adds `generate-agent`. On v0.8 use the reviewed [OAuth tables](../apps/playground/migrations/0003_agent_access.sql)
-and [session revocation](../apps/playground/migrations/0006_agent_session_revocation.sql) as references. Match the
+`auth-migrations generate-agent` prints these migrations, and `@santi020k/auth-migrations/agent` exposes the same
+generator; both are previews. The playground's reviewed
+[OAuth tables](../apps/playground/migrations/0003_agent_access.sql) and
+[session revocation](../apps/playground/migrations/0006_agent_session_revocation.sql) are worked examples. Match the
 app's prefix on tables, foreign keys, indexes and triggers. The playground mailbox and mock invitation tables belong
 only to the local demo.
 
@@ -78,6 +80,9 @@ requested scopes. `callback` is a web callback's origin or a native app's privat
 `com.example.app:/oauth/callback`. Add `callbackSource`, not `callback`, to the page's CSP `form-action`. Forward the
 decision and signed query to `POST /api/auth/oauth2/consent` from the app origin, keep any `Set-Cookie` headers from
 that response, and follow the provider's callback. Treat dynamically registered client names as self-reported.
+`resolveConsent` sets `selfRegistered: true` for a client that registered without a signed-in user, which only
+`allowPublicRegistration` allows. Anyone can choose such a client's name and callback, so show a warning that the name
+is unverified and ask the user to check the callback before approving.
 
 Leave public client registration disabled for managed installations. After checking the administrator's permission
 and the request origin, use the server-only `registerClient(headers, options)` method to provision a public PKCE client

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 
-import { createAuthD1TestHarness, createAuthJsonRequest, readResponseCookie } from "@santi020k/auth-testing";
+import { createAuthD1TestHarness, createAuthJsonRequest, readResponseCookies } from "@santi020k/auth-testing";
 
 import { type AuthSecurityEvent, createMultiUserAuth } from "../src/index.js";
 
@@ -66,7 +66,7 @@ void it("checks current app authorization when minting and using opaque agent cr
     await Promise.all(backgroundTasks);
     const signedIn = await json("/sign-in/email-otp", { email, otp });
     assert.equal(signedIn.status, 200, await signedIn.clone().text());
-    const cookie = readResponseCookie(signedIn);
+    const cookie = readResponseCookies(signedIn);
     const identity = await auth.resolveSession(new Headers({ Cookie: cookie }));
     assert.ok(identity);
 
@@ -99,6 +99,7 @@ void it("checks current app authorization when minting and using opaque agent cr
       callbackSource: "https://client.example",
       clientName: "Test calendar client",
       scopes: [scope, "offline_access"],
+      selfRegistered: false,
     });
     const nativeCallbacks = ["com.example.calendar:/oauth/callback", "calendar-app://example.calendar/oauth/callback"];
     const native = await access.registerClient(new Headers({ Cookie: cookie }), {
@@ -114,6 +115,9 @@ void it("checks current app authorization when minting and using opaque agent cr
         ["calendar-app://example.calendar/oauth/callback", "calendar-app:"],
       ],
     );
+    // A client that registered without a signed-in user (only possible with allowPublicRegistration) has no owner.
+    await database.prepare('UPDATE "oauthClient" SET "userId" = NULL WHERE "clientId" = ?').bind(native.clientId).run();
+    assert.equal((await consentFor(native.clientId, nativeCallbacks[0] ?? ""))?.selfRegistered, true);
 
     async function approve(): Promise<string> {
       const authorization = await auth.handler(
@@ -182,7 +186,15 @@ void it("checks current app authorization when minting and using opaque agent cr
       }
 
       assert.equal(await auth.emergencyLockout(identity.userId), 1);
-      assert.deepEqual(lockouts, [{ revokedSessions: 1, type: "emergency_lockout", userId: identity.userId }]);
+      assert.deepEqual(lockouts, [
+        {
+          removedPasskeys: 0,
+          removedProviderAccounts: 0,
+          revokedSessions: 1,
+          type: "emergency_lockout",
+          userId: identity.userId,
+        },
+      ]);
       assert.equal(await auth.resolveSession(headers), null);
       const denied = await access.authorize(request, [scope]);
       assert.ok(denied instanceof Response);

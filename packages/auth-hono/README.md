@@ -61,6 +61,38 @@ app.use(
 Requests with no `Origin` header continue normally for same-origin and server-to-server use. Requests carrying an
 unlisted origin receive `403`; credentialed responses echo only the exact matched origin and include `Vary: Origin`.
 
+Session cookies are `SameSite=Lax`, which still lets a sibling subdomain send them. Pass `allowedOrigins` to
+`createRequireHonoAuth` or `createRequireRecentHonoAuth` to refuse a state-changing request from any other origin:
+
+```ts
+app.use(
+  "/private/*",
+  createRequireHonoAuth({
+    allowedOrigins: ["https://app.example.com"],
+    createAuth: (context) => createAuth(context.env, context.req.raw),
+  }),
+);
+```
+
+A `DELETE`, `PATCH`, `POST`, or `PUT` whose `Origin` is not listed receives `403` with `request_origin_not_allowed`
+before the session is read. Requests without an `Origin` header, such as native and server clients, continue to the
+session check. List every origin your own pages use. The option is off when omitted, and an empty list is rejected.
+
+### Error responses
+
+Every response the middleware refuses is JSON `{ code, message }` with `Cache-Control: no-store`. `code` is stable
+and safe to branch on; `message` is for people and can change.
+
+| Status | `code`                            | When                                                       |
+| ------ | --------------------------------- | ---------------------------------------------------------- |
+| 401    | `authentication_required`         | No valid session.                                          |
+| 403    | `recent_authentication_required`  | The session is older than `maxAgeSeconds`.                 |
+| 403    | `request_origin_not_allowed`      | The `Origin` is not in `allowedOrigins`.                   |
+| 403    | `cors_method_not_allowed`         | A preflight asks for a method the CORS middleware refuses. |
+| 403    | `cors_header_not_allowed`         | A preflight asks for a header the CORS middleware refuses. |
+| 401    | `machine_authentication_required` | Missing or invalid machine credentials.                    |
+| 403    | `machine_scope_required`          | The machine credential lacks a required scope.             |
+
 Sensitive product routes can additionally require a recently created authentication session:
 
 ```ts
@@ -94,7 +126,8 @@ app.use(
 
 Browser sessions never satisfy this middleware. Missing or invalid credentials receive `401`; an authenticated machine
 without every required scope receives `403`. Both responses set `Cache-Control: no-store`. Consumers can replace the
-JSON body through `unauthorizedBody` and `insufficientScopeBody`, but status and security headers remain package-owned,
+JSON body through `unauthorizedBody` and `insufficientScopeBody`, which must keep a `code` field, but status and
+security headers remain package-owned,
 and body callbacks never receive the request, raw token, or digest record.
 
 ## Resources

@@ -8,7 +8,8 @@ const MAXIMUM_SCOPES = 50;
 const MAXIMUM_SCOPE_LENGTH = 120;
 const MAXIMUM_CREDENTIAL_ID_LENGTH = 80;
 const MAXIMUM_MACHINE_TOKEN_LENGTH = 4 + MAXIMUM_CREDENTIAL_ID_LENGTH + 1 + 43;
-const MAXIMUM_AUTHORIZATION_LENGTH = "Bearer ".length + MAXIMUM_MACHINE_TOKEN_LENGTH;
+const BEARER_PREFIX = "bearer ";
+const MAXIMUM_AUTHORIZATION_LENGTH = BEARER_PREFIX.length + MAXIMUM_MACHINE_TOKEN_LENGTH;
 
 export interface MachineCredentialRecord {
   createdAt: string;
@@ -29,9 +30,15 @@ export interface MachinePrincipal {
   subject: string;
 }
 
-export interface CreateMachineCredentialOptions {
+/** The Web Crypto features this package uses. Defaults to `globalThis.crypto`. Tests may pass a deterministic one. */
+export type MachineCrypto = Pick<Crypto, "getRandomValues" | "subtle">;
+
+export interface MachineCryptoOptions {
+  crypto?: MachineCrypto;
+}
+
+export interface CreateMachineCredentialOptions extends MachineCryptoOptions {
   credentialId: string;
-  entropySource?: MachineEntropySource;
   expiresAt: string;
   name: string;
   notBefore?: string;
@@ -44,8 +51,6 @@ export interface CreatedMachineCredential {
   record: MachineCredentialRecord;
   token: string;
 }
-
-export type MachineEntropySource = (length: number) => Uint8Array;
 
 export type MachineCredentialResolver = (
   credentialId: string,
@@ -62,8 +67,9 @@ export type MachineAuthRejectionReason =
   | "token_invalid"
   | "unknown_credential";
 
+/** `credentialId` is `null` when the request carried no well-formed machine token. */
 export type MachineAuthEvent =
-  | { credentialId: string; reason: MachineAuthRejectionReason; type: "machine_auth_rejected" }
+  | { credentialId: string | null; reason: MachineAuthRejectionReason; type: "machine_auth_rejected" }
   | { credentialId: string; subject: string; type: "machine_auth_succeeded" };
 
 export type MachineAuthEventListener = (event: MachineAuthEvent) => Promise<void> | void;
@@ -80,7 +86,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function requiredString(record: Record<string, unknown>, key: string, maximumLength: number): string {
   const value = record[key];
   if (typeof value !== "string" || value.trim() !== value || value.length === 0 || value.length > maximumLength) {
-    throw new Error("machine_auth_credentials_invalid");
+    throw new Error("auth_machine_credentials_invalid");
   }
   return value;
 }
@@ -94,21 +100,21 @@ function timestamp(record: Record<string, unknown>, key: string, required: false
 function timestamp(record: Record<string, unknown>, key: string, required: boolean): string | undefined {
   const value = record[key];
   if (value === undefined && !required) return undefined;
-  if (typeof value !== "string" || !validTimestamp(value)) throw new Error("machine_auth_credentials_invalid");
+  if (typeof value !== "string" || !validTimestamp(value)) throw new Error("auth_machine_credentials_invalid");
   return value;
 }
 
 function credentialScopes(value: unknown): string[] {
   if (!Array.isArray(value) || value.length === 0 || value.length > MAXIMUM_SCOPES) {
-    throw new Error("machine_auth_credentials_invalid");
+    throw new Error("auth_machine_credentials_invalid");
   }
   const scopes = value.map((scope) => {
     if (typeof scope !== "string" || scope.length > MAXIMUM_SCOPE_LENGTH || !SCOPE_PATTERN.test(scope)) {
-      throw new Error("machine_auth_credentials_invalid");
+      throw new Error("auth_machine_credentials_invalid");
     }
     return scope;
   });
-  if (new Set(scopes).size !== scopes.length) throw new Error("machine_auth_credentials_invalid");
+  if (new Set(scopes).size !== scopes.length) throw new Error("auth_machine_credentials_invalid");
   return scopes;
 }
 
@@ -126,7 +132,7 @@ function validLifecycle(
 }
 
 function parseRecord(value: unknown): MachineCredentialRecord {
-  if (!isRecord(value)) throw new Error("machine_auth_credentials_invalid");
+  if (!isRecord(value)) throw new Error("auth_machine_credentials_invalid");
   const credentialId = requiredString(value, "credentialId", MAXIMUM_CREDENTIAL_ID_LENGTH);
   const name = requiredString(value, "name", 120);
   const subject = requiredString(value, "subject", 200);
@@ -141,7 +147,7 @@ function parseRecord(value: unknown): MachineCredentialRecord {
     !HASH_PATTERN.test(tokenHash) ||
     !validLifecycle(createdAt, expiresAt, notBefore, revokedAt)
   ) {
-    throw new Error("machine_auth_credentials_invalid");
+    throw new Error("auth_machine_credentials_invalid");
   }
   const scopes = credentialScopes(value.scopes);
   return {
@@ -164,14 +170,14 @@ export function parseMachineCredentials(value: string | undefined): MachineCrede
   try {
     parsed = JSON.parse(value);
   } catch {
-    throw new Error("machine_auth_credentials_invalid");
+    throw new Error("auth_machine_credentials_invalid");
   }
   if (!Array.isArray(parsed) || parsed.length === 0 || parsed.length > MAXIMUM_CREDENTIALS) {
-    throw new Error("machine_auth_credentials_invalid");
+    throw new Error("auth_machine_credentials_invalid");
   }
   const records = parsed.map(parseRecord);
   if (new Set(records.map((record) => record.credentialId)).size !== records.length) {
-    throw new Error("machine_auth_credentials_invalid");
+    throw new Error("auth_machine_credentials_invalid");
   }
   return records;
 }
@@ -186,8 +192,8 @@ function bytesToBase64Url(bytes: Uint8Array): string {
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
 }
 
-export async function hashMachineToken(token: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+async function hashMachineToken(token: string, cryptoProvider: MachineCrypto = crypto): Promise<string> {
+  const digest = await cryptoProvider.subtle.digest("SHA-256", new TextEncoder().encode(token));
   return `sha256:${bytesToHex(new Uint8Array(digest))}`;
 }
 
@@ -202,10 +208,15 @@ function safeEqual(left: string, right: string): boolean {
 
 function bearerToken(request: Request): { credentialId: string; token: string } | null {
   const authorization = request.headers.get("Authorization");
-  if (!authorization?.startsWith("Bearer ") || authorization.length > MAXIMUM_AUTHORIZATION_LENGTH) {
+  // The authentication scheme is case-insensitive (RFC 9110, section 11.1).
+  if (
+    !authorization ||
+    authorization.length > MAXIMUM_AUTHORIZATION_LENGTH ||
+    authorization.slice(0, BEARER_PREFIX.length).toLowerCase() !== BEARER_PREFIX
+  ) {
     return null;
   }
-  const token = authorization.slice("Bearer ".length);
+  const token = authorization.slice(BEARER_PREFIX.length);
   if (token.length > MAXIMUM_MACHINE_TOKEN_LENGTH) return null;
   const match = TOKEN_PATTERN.exec(token);
   const credentialId = match?.[1];
@@ -239,11 +250,11 @@ async function findCredential(
     const resolved = await credentials(credentialId);
     if (resolved === null) return null;
     const record = parseRecord(resolved);
-    if (record.credentialId !== credentialId) throw new Error("machine_auth_credentials_invalid");
+    if (record.credentialId !== credentialId) throw new Error("auth_machine_credentials_invalid");
     return record;
   }
   const matching = credentials.filter((credential) => credential.credentialId === credentialId);
-  if (matching.length > 1) throw new Error("machine_auth_credentials_invalid");
+  if (matching.length > 1) throw new Error("auth_machine_credentials_invalid");
   return matching[0] ? parseRecord(matching[0]) : null;
 }
 
@@ -260,7 +271,7 @@ export async function resolveMachineBearer(
   const candidate = bearerToken(request);
   if (!candidate) {
     await emitSecurityEvent(options.onSecurityEvent, {
-      credentialId: "unknown",
+      credentialId: null,
       reason: "token_invalid",
       type: "machine_auth_rejected",
     });
@@ -275,6 +286,8 @@ export async function resolveMachineBearer(
     });
     return null;
   }
+  // Hash before the lookup so known and unknown identifiers cost the same work.
+  const tokenHash = await hashMachineToken(candidate.token);
   let record: MachineCredentialRecord | null;
   try {
     record = await findCredential(credentials, candidate.credentialId);
@@ -294,20 +307,20 @@ export async function resolveMachineBearer(
     });
     return null;
   }
+  // Check the secret before the lifecycle, so a wrong secret never learns whether the credential is revoked or expired.
+  if (!safeEqual(record.tokenHash, tokenHash)) {
+    await emitSecurityEvent(options.onSecurityEvent, {
+      credentialId: record.credentialId,
+      reason: "digest_mismatch",
+      type: "machine_auth_rejected",
+    });
+    return null;
+  }
   const rejectionReason = lifecycleRejection(record, now);
   if (rejectionReason) {
     await emitSecurityEvent(options.onSecurityEvent, {
       credentialId: record.credentialId,
       reason: rejectionReason,
-      type: "machine_auth_rejected",
-    });
-    return null;
-  }
-  const tokenHash = await hashMachineToken(candidate.token);
-  if (!safeEqual(record.tokenHash, tokenHash)) {
-    await emitSecurityEvent(options.onSecurityEvent, {
-      credentialId: record.credentialId,
-      reason: "digest_mismatch",
       type: "machine_auth_rejected",
     });
     return null;
@@ -325,14 +338,12 @@ export function machineHasScopes(principal: MachinePrincipal, requiredScopes: re
 }
 
 export function assertMachineScopes(principal: MachinePrincipal, requiredScopes: readonly string[]): void {
-  if (!machineHasScopes(principal, requiredScopes)) throw new Error("machine_auth_scope_required");
+  if (!machineHasScopes(principal, requiredScopes)) throw new Error("auth_machine_scope_required");
 }
 
-function randomBytes(length: number, entropySource: MachineEntropySource | undefined): Uint8Array {
-  const bytes = entropySource ? entropySource(length) : crypto.getRandomValues(new Uint8Array(length));
-  if (!(bytes instanceof Uint8Array) || bytes.length !== length) {
-    throw new Error("machine_auth_entropy_invalid");
-  }
+function randomBytes(length: number, cryptoProvider: MachineCrypto): Uint8Array {
+  const bytes = new Uint8Array(length);
+  cryptoProvider.getRandomValues(bytes);
   return bytes;
 }
 
@@ -341,7 +352,7 @@ export async function createMachineCredential(
   options: CreateMachineCredentialOptions,
 ): Promise<CreatedMachineCredential> {
   const now = options.now ?? Date.now();
-  if (!Number.isFinite(now)) throw new Error("machine_auth_credentials_invalid");
+  if (!Number.isFinite(now)) throw new Error("auth_machine_credentials_invalid");
   const createdAt = new Date(now).toISOString();
   const metadata = parseRecord({
     createdAt,
@@ -353,10 +364,11 @@ export async function createMachineCredential(
     subject: options.subject,
     tokenHash: `sha256:${"0".repeat(64)}`,
   });
-  if (Date.parse(metadata.expiresAt) <= now) throw new Error("machine_auth_credentials_invalid");
-  const secret = randomBytes(32, options.entropySource);
+  if (Date.parse(metadata.expiresAt) <= now) throw new Error("auth_machine_credentials_invalid");
+  const cryptoProvider = options.crypto ?? crypto;
+  const secret = randomBytes(32, cryptoProvider);
   const token = `sma_${metadata.credentialId}_${bytesToBase64Url(secret)}`;
-  return { record: { ...metadata, tokenHash: await hashMachineToken(token) }, token };
+  return { record: { ...metadata, tokenHash: await hashMachineToken(token, cryptoProvider) }, token };
 }
 
 export interface MachineCredentialInventoryItem {
@@ -392,14 +404,13 @@ export function revokeMachineCredential(
   const record = parseRecord(credential);
   const now = options.now ?? Date.now();
   if (!Number.isFinite(now) || now < Date.parse(record.createdAt)) {
-    throw new Error("machine_auth_credentials_invalid");
+    throw new Error("auth_machine_credentials_invalid");
   }
   if (record.revokedAt && Date.parse(record.revokedAt) <= now) return record;
   return parseRecord({ ...record, revokedAt: new Date(now).toISOString() });
 }
 
-export interface RotateMachineCredentialOptions {
-  entropySource?: MachineEntropySource;
+export interface RotateMachineCredentialOptions extends MachineCryptoOptions {
   expiresAt: string;
   name?: string;
   newCredentialId: string;
@@ -428,7 +439,7 @@ function replacementOptions(
     scopes: options.scopes ?? current.scopes,
     subject: options.subject ?? current.subject,
   };
-  if (options.entropySource) replacement.entropySource = options.entropySource;
+  if (options.crypto) replacement.crypto = options.crypto;
   if (options.notBefore) replacement.notBefore = options.notBefore;
   return replacement;
 }
@@ -443,16 +454,16 @@ export async function rotateMachineCredential(
 ): Promise<RotatedMachineCredential> {
   const current = parseRecord(credential);
   if (current.revokedAt || options.newCredentialId === current.credentialId) {
-    throw new Error("machine_auth_credentials_invalid");
+    throw new Error("auth_machine_credentials_invalid");
   }
   const now = options.now ?? Date.now();
   if (!Number.isFinite(now) || !validTimestamp(options.retirePreviousAt)) {
-    throw new Error("machine_auth_credentials_invalid");
+    throw new Error("auth_machine_credentials_invalid");
   }
   const created = Date.parse(current.createdAt);
   const retirement = Date.parse(options.retirePreviousAt);
   if (now < created || retirement < now || retirement < created) {
-    throw new Error("machine_auth_credentials_invalid");
+    throw new Error("auth_machine_credentials_invalid");
   }
   const previousRecord = parseRecord({ ...current, revokedAt: options.retirePreviousAt });
   const replacement = await createMachineCredential(replacementOptions(current, options, now));
