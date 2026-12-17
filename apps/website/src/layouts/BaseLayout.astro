@@ -15,11 +15,12 @@ import { authSite, siteName } from "../lib/seo";
 
 interface Props {
   documentationOrigin?: string | URL;
+  measure?: "default" | "wide";
   page: PageMetadata;
   structuredData?: JsonLdDocument;
 }
 
-const { page, structuredData, documentationOrigin = "" } = Astro.props;
+const { page, structuredData, documentationOrigin = "", measure = "default" } = Astro.props;
 const documentationBase = documentationOrigin ? new URL(documentationOrigin).origin : "";
 const generatedImage = Object.values(routeManifest.routes)
   .find((route) => route.pathname.replace(/\/$/u, "") === page.pathname.replace(/\/$/u, ""))
@@ -31,7 +32,7 @@ const metadataPage =
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" data-measure={measure}>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
