@@ -120,6 +120,8 @@ The workflow then runs `node scripts/release/publish.mjs`, which:
 A manual `workflow_dispatch` on `main` is reserved for idempotent recovery: rerunning it after a partial failure only
 publishes, verifies, or tags whatever didn't already complete.
 
+After a recovered publication, check the latest `Deploy website` run. If it stopped waiting for npm, run it manually on `main`.
+
 Never move or replace a published tag. Recover a failed publication with the same workflow when it is safe and
 idempotent, or prepare a new version when registry state already changed.
 
