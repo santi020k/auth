@@ -93,8 +93,10 @@ The [Worker example](src/index.ts) uses `createRequireHonoMachineAuth` to enforc
 1. In a local MCP client that supports OAuth and dynamic client registration, connect to
    `http://localhost:8793/api/dev/agent/mcp`.
 2. Request `playground:read` and `offline_access`. Sign in with the local code if prompted, then approve access.
-3. Call `get_status` and confirm the tool reports active access. In the playground, click **Disconnect all agents**.
-   The next tool call with the old grant should require authorization again.
+3. Call `get_status` and confirm the tool reports active access. Open
+   `http://localhost:8793/api/dev/agent/connections` to review the agent's scopes and disconnect only that agent. The
+   next tool call with the old grant should require authorization again.
+4. Reconnect, then click **Disconnect all agents** in the playground to end every grant at once.
 
 ### Draft and approve a mock invitation
 

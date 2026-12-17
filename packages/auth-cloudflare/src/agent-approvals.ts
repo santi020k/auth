@@ -1,5 +1,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 
+import { type AgentEventReporter, storedTokenHash } from "./agent-events.js";
+
 /**
  * Preview: part of agent access, which can change in a minor release.
  *
@@ -34,17 +36,12 @@ interface ActionApprovalOptions {
   prefix: string;
   resource: string;
   origin: string;
-  authenticate(request: Request, scope: string): Promise<{ tokenValue: string; expiresAt: number } | Response>;
+  authenticate(
+    request: Request,
+    scope: string,
+  ): Promise<{ clientId: string; expiresAt: number; tokenValue: string; userId: string } | Response>;
   browserSession(cookie: string): Promise<{ id: string; userId: string } | null>;
-}
-
-// The OAuth provider stores unprefixed opaque tokens as base64url SHA-256 digests without padding.
-async function storedTokenHash(value: string): Promise<string> {
-  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/u, "");
+  report: AgentEventReporter;
 }
 
 export function createAgentActionApprovals(options: ActionApprovalOptions): AuthAgentActionApprovals {
@@ -88,7 +85,10 @@ export function createAgentActionApprovals(options: ActionApprovalOptions): Auth
           )
           .bind(id, resource, scope, payload, expiresAt, hash, expiresAt),
       ]);
-      return inserted?.meta.changes === 1 ? { id } : new Response(null, { status: 403 });
+      if (inserted?.meta.changes !== 1) return new Response(null, { status: 403 });
+      const { clientId, userId } = grant;
+      await options.report({ actionId: id, clientId, scope, type: "agent_action_requested", userId });
+      return { id };
     },
     review: async (request, id, scope) => {
       const session = await browserSession(request);
@@ -104,10 +104,13 @@ export function createAgentActionApprovals(options: ActionApprovalOptions): Auth
       const session = await browserSession(request);
       if (!session) return false;
       const updated = await database
-        .prepare(`UPDATE ${table} SET decision = ? WHERE ${pending} RETURNING id`)
+        .prepare(`UPDATE ${table} SET decision = ? WHERE ${pending} RETURNING clientId`)
         .bind(decision, id, scope, resource, session.id, session.userId)
-        .first<{ id: string }>();
-      return updated !== null;
+        .first<{ clientId: string }>();
+      if (!updated) return false;
+      const { clientId } = updated;
+      await options.report({ actionId: id, clientId, decision, type: "agent_action_decided", userId: session.userId });
+      return true;
     },
   };
 }

@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 
 const MCP_PATH = "/api/dev/agent/mcp";
+const CONNECTIONS_PATH = "/api/dev/agent/connections";
 const ORIGIN = "http://localhost:8793";
 const resource = ORIGIN + MCP_PATH;
 const tokenPath = "/api/auth/oauth2/token";
@@ -66,11 +67,28 @@ async function exerciseInvitationApproval(page: Page, token: string) {
   expect((await page.request.post(changed, decision)).status()).toBe(409);
 }
 
+async function exerciseSingleDisconnect(page: Page, clientId: string, token: string) {
+  await page.goto(CONNECTIONS_PATH);
+  const agent = page.getByRole("region", { name: "Playground test agent" });
+  await expect(agent.getByText(clientId, { exact: true })).toBeVisible();
+  await expect(agent.getByText("Active", { exact: true })).toBeVisible();
+  const form = { client_id: clientId };
+  const crossOrigin = { form, headers: { Origin: "https://unknown.example" } };
+  expect((await page.request.post(CONNECTIONS_PATH, crossOrigin)).status()).toBe(403);
+  const bearerOnly = { form, headers: { Authorization: `Bearer ${token}`, Cookie: "", Origin: ORIGIN } };
+  expect((await page.request.post(CONNECTIONS_PATH, bearerOnly)).status()).toBe(401);
+  expect((await callAgentTool(page, token)).status()).toBe(200);
+  await agent.getByRole("button", { name: "Disconnect" }).click();
+  await expect(page.getByText("No agents are connected.", { exact: true })).toBeVisible();
+  expect((await callAgentTool(page, token)).status()).toBe(401);
+}
+
 export async function exerciseAgentConnector(page: Page, callback: string): Promise<string> {
   const unauthenticated = await callAgentTool(page);
   expect(unauthenticated.status()).toBe(401);
   const challenge = unauthenticated.headers()["www-authenticate"] ?? "";
   expect(challenge).toContain(`resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource${MCP_PATH}"`);
+  expect(challenge).not.toContain("offline_access");
 
   const protectedResource = await page.request.get(`/.well-known/oauth-protected-resource${MCP_PATH}`);
   expect(protectedResource.ok()).toBe(true);
@@ -220,6 +238,8 @@ export async function exerciseAgentConnector(page: Page, callback: string): Prom
   expect(
     (await page.request.post(disconnected, { headers: { Origin: ORIGIN }, form: { decision: "approve" } })).status(),
   ).toBe(409);
+  await openConsent();
+  await exerciseSingleDisconnect(page, clientId, (await exchange()).access_token);
   await openConsent();
   const beforeSignOut = await exchange();
   await page.goto("/");

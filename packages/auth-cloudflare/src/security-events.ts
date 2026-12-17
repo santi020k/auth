@@ -1,3 +1,5 @@
+import type { AuthAgentSecurityEvent } from "./agent-events.js";
+
 /** What `emergencyLockout` removed. */
 export interface LockoutResult {
   removedPasskeys: number;
@@ -12,6 +14,7 @@ export interface LockoutResult {
  * swallowed after the listener runs.
  */
 export type AuthSecurityEvent =
+  | AuthAgentSecurityEvent
   | { email: string; path: string; type: "credentials_rejected" }
   | { email: string; type: "email_otp_delivery_failed" }
   | { email: string; type: "email_otp_delivery_suppressed" }

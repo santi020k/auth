@@ -15,6 +15,8 @@ export const playgroundAgentOptions = {
   scopes: ["playground:read", invitationScope],
 } as const satisfies AuthAgentOptions;
 
+const connectionsPath = "/api/dev/agent/connections";
+
 /** Follow the provider's answer only to the callback the user just reviewed. */
 async function consentRedirect(response: Response, origin: string, callbackSource: string): Promise<URL | null> {
   const result: unknown = response.ok ? await response.json().catch(() => null) : null;
@@ -124,6 +126,78 @@ export function createPlaygroundAgentRoutes<E extends Env>(
     return redirect
       ? context.redirect(redirect.href, 303)
       : context.text("This authorization request could not be completed.", 400);
+  });
+  routes.get(connectionsPath, async (context) => {
+    const auth = resolveAuth(context);
+    if (!auth?.agentAccess) return context.notFound();
+    const identity = await auth.resolveSession(context.req.raw.headers);
+    if (!identity) return context.text("Sign in to manage your connected agents.", 401);
+    const connections = await auth.agentAccess.listConnections(identity.userId);
+    context.header(
+      "Content-Security-Policy",
+      "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    );
+    context.header("Referrer-Policy", "same-origin");
+    return context.html(
+      html`<!doctype html>
+        <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <title>Connected agents · Auth playground</title>
+            <link rel="stylesheet" href="/approval-review.css" />
+          </head>
+          <body>
+            <main>
+              <h1>Connected agents</h1>
+              ${connections.length === 0 ? html`<p>No agents are connected.</p>` : ""}
+              ${connections.map(
+                (connection) =>
+                  html`<section class="panel" aria-label="${connection.clientName}">
+                    <dl>
+                      <div>
+                        <dt>Agent</dt>
+                        <dd>${connection.clientName}</dd>
+                      </div>
+                      <div>
+                        <dt>Client ID</dt>
+                        <dd>${connection.clientId}</dd>
+                      </div>
+                      <div>
+                        <dt>Status</dt>
+                        <dd>${connection.active ? "Active" : "Needs authorization"}</dd>
+                      </div>
+                      <div>
+                        <dt>Scopes</dt>
+                        <dd>${connection.scopes.join(", ")}</dd>
+                      </div>
+                      <div>
+                        <dt>Connected (UTC)</dt>
+                        <dd>${connection.connectedAt}</dd>
+                      </div>
+                    </dl>
+                    <form method="post" class="actions" action="${connectionsPath}">
+                      <button type="submit" name="client_id" value="${connection.clientId}" class="secondary">
+                        Disconnect
+                      </button>
+                    </form>
+                  </section>`,
+              )}
+            </main>
+          </body>
+        </html>`,
+    );
+  });
+  routes.post(connectionsPath, async (context) => {
+    const auth = resolveAuth(context);
+    if (!auth?.agentAccess) return context.notFound();
+    if (context.req.header("Origin") !== auth.policy.origin) return context.text("Forbidden", 403);
+    const identity = await auth.resolveSession(context.req.raw.headers);
+    if (!identity) return context.text("Sign in to manage your connected agents.", 401);
+    const { client_id: clientId } = await context.req.parseBody();
+    if (typeof clientId !== "string" || !clientId) return context.text("Invalid agent.", 400);
+    await auth.agentAccess.disconnectClient(identity.userId, clientId);
+    return context.redirect(connectionsPath, 303);
   });
   routes.post("/api/dev/agent/disconnect", async (context) => {
     const auth = resolveAuth(context);

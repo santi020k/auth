@@ -303,6 +303,8 @@ server error before delivery. The event contains only its type. A failed deliver
 `email_otp_delivery_failed` instead. The type-only `email_otp_verification_error` event means the provider returned
 a server error while checking a sign-in code. Ordinary invalid codes do not emit this event. Both cases return
 the same public invalid-code response. Pass the runtime's `waitUntil` so checks, delivery and reporting can finish.
+With `agentAccess` enabled, the listener also receives
+[agent activity](../../docs/agent-access.md#record-agent-activity).
 
 ### Resending a code
 

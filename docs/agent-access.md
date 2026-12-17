@@ -88,6 +88,9 @@ Leave public client registration disabled for managed installations. After check
 and the request origin, use the server-only `registerClient(headers, options)` method to provision a public PKCE client
 with its exact callback URLs. Pass the resulting client ID to the MCP client. Set `allowPublicRegistration: true`
 when clients must register through discovery. Include `offline_access` in the authorization request for renewal.
+Clients find that scope in the authorization server metadata. As the
+[MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
+recommends, the resource metadata and challenges list only the application's own scopes.
 
 ## Authorize and disconnect
 
@@ -96,10 +99,36 @@ For example, protect an entire MCP endpoint with `calendar:read` and require `ca
 principal before accepting a draft mutation. Recheck application roles and resource permissions for each tool.
 The principal identifies the authorizing user and the client. It carries only the scopes that client was granted.
 
-For a disconnect action, require the browser session and the app's exact origin before passing the current user's ID
-to `disconnect(userId)`. Disconnect invalidates all of that user's connector grants and forces fresh consent. The
-application's existing user authorization also runs during token use and renewal. Signing out of the approving
+The application's existing user authorization also runs during token use and renewal. Signing out of the approving
 browser session also ends the associated grant.
+
+### Let users manage their agents
+
+Build a connected agents page from `listConnections(userId)`. Each entry has the client name and ID, its scopes, when
+it was connected, when it last received a token, and whether it is still `active`. An inactive agent keeps its consent
+but must send the user through authorization again, for example after a browser sign-out. Client names can be
+self-reported, so escape them and show the client ID too. `lastTokenIssuedAt` changes at sign-in and renewal. It does
+not record individual tool calls.
+
+Call `disconnectClient(userId, clientId)` to remove one agent, or `disconnect(userId)` to remove all of them. For both,
+require the browser session and the app's exact origin, and pass the current user's ID. A removed agent loses its
+tokens, consent, and pending action approvals at once, and needs fresh consent to return. Any authorization that user
+has in progress must start again. In the rare case that another agent renews at the same moment, it may also need to
+authorize again. No additional migration is required.
+
+### Record agent activity
+
+The `onSecurityEvent` listener also receives agent events. They identify the client and user, and never contain
+tokens, codes, or action details.
+
+| Event                                            | Reported when                                                                                                  |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `agent_connected`                                | A client exchanges an approved code for tokens. Renewals are not reported.                                     |
+| `agent_consent_denied`                           | The user denies the consent request.                                                                           |
+| `agent_token_rejected`                           | The token endpoint refuses a code or renewal, including a replayed refresh token. The client ID is unverified. |
+| `agent_request_rejected`                         | `authorize` refuses a presented token. Requests without credentials are discovery and are not reported.        |
+| `agent_action_requested`, `agent_action_decided` | An agent drafts an action, or the user approves or denies it.                                                  |
+| `agent_disconnected`, `agents_disconnected_all`  | `disconnectClient` removes a grant, or `disconnect` runs. An emergency lockout reports its own event.          |
 
 The playground demonstrates opaque bearer access tokens, rotating refresh tokens, a read-only MCP tool, and mock invitation approvals. Fenix
 Cuentas currently owns its calendar roles and tools, deployment, and separate signed CLI flow. See the

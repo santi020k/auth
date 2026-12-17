@@ -6,6 +6,7 @@ import { it } from "node:test";
 import { createAuthD1TestHarness } from "@santi020k/auth-testing";
 
 import { createAgentActionApprovals } from "../src/agent-approvals.js";
+import type { AuthAgentSecurityEvent } from "../src/agent-events.js";
 
 void it("expires pending approvals and commits a single decision with the application write", async () => {
   const migrations = new URL("../../../../apps/playground/migrations/", import.meta.url);
@@ -33,13 +34,18 @@ void it("expires pending approvals and commits a single decision with the applic
     const origin = "https://app.example";
     const scope = "invitation:draft";
     const resource = origin + "/mcp";
+    const events: AuthAgentSecurityEvent[] = [];
     let tokenExpiry = Date.now() + 60_000;
     const approvals = createAgentActionApprovals({
-      authenticate: () => Promise.resolve({ tokenValue, expiresAt: tokenExpiry }),
+      authenticate: () => Promise.resolve({ clientId: "client", expiresAt: tokenExpiry, tokenValue, userId: "owner" }),
       browserSession: (cookie) => Promise.resolve({ id: cookie, userId: "owner" }),
       database,
       origin,
       prefix: "",
+      report: (event) => {
+        events.push(event);
+        return Promise.resolve();
+      },
       resource,
     });
     const review = new Request(origin, { headers: { Cookie: "session" } });
@@ -63,6 +69,10 @@ void it("expires pending approvals and commits a single decision with the applic
       approvals.decide(post, id, scope, "approve"),
     ]);
     assert.deepEqual(competing.sort(), [false, true]);
+    assert.deepEqual(events, [
+      { actionId: id, clientId: "client", scope, type: "agent_action_requested", userId: "owner" },
+      { actionId: id, clientId: "client", decision: "approve", type: "agent_action_decided", userId: "owner" },
+    ]);
     assert.deepEqual(
       await database
         .prepare("SELECT * FROM playground_invitation")
