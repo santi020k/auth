@@ -48,12 +48,17 @@ Social sign-in changes for applications that set `socialProviders`:
   verified: a later email-code sign-in removes earlier provider links and sessions, but not passkeys.
 - **Apple:** its callback previously returned `403 request_origin_not_allowed` and now works.
 - **Unlinking:** a user can now unlink their only provider, because the email code remains available.
+- **Native clients:** an application that already sets both `nativeClients: true` and `socialProviders` now accepts provider ID
+  tokens from its native clients, which 0.8 answered with 403. The token's signature and audience are checked, and its email
+  must be verified and approved. Remove a provider you do not want native clients to use.
+- **Redirect paths:** the browser client now resolves a `callbackURL` or `errorCallbackURL` that starts with `/` against the page's
+  origin. With a separate API origin, 0.8 sent the path unchanged. Check these redirects in staging.
 
 Exhaustive security event handlers must also accept `provider_account_linked` and `provider_account_unlinked`. If you enable
-`magicLink`, they must accept the `magic_link_*` events. The development mailbox interface gained `sendMagicLink`; add it to
-hand-written test doubles.
+`magicLink`, they must accept the `magic_link_*` events. Add the new members to hand-written test doubles: `sendMagicLink` on the
+development mailbox, `signInWithIdToken` on the native client, and the link, ID token, and account methods on the browser helpers.
 
-Email links, `oidcProviders`, and provider ID tokens are opt-in and need no migration. See
+Email links and `oidcProviders` are opt-in. Provider ID tokens work with any configured provider. None needs a migration. See
 [Sign-in methods](../packages/auth-cloudflare/README.md#sign-in-methods). To roll back, remove the new options first. Linked
 OIDC accounts stay in the `account` table and are ignored by 0.8. Rolling back also restores the unverified-email behavior, so
 disable `socialProviders` before returning to 0.8.

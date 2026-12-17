@@ -219,8 +219,9 @@ verified build separately if the documentation site needs a rollback.
 - **Security fix:** applications that configure `socialProviders` should upgrade from versions 0.4.0 through 0.8.0. Social
   sign-in and account linking now require the provider to report the email as verified. Review existing accounts as described
   in the [upgrade guide](upgrading.md#08-to-09), because upgrading does not remove access created earlier.
-- Email links, OpenID Connect providers, and provider ID tokens are opt-in and use the existing schema. Test each one with a
-  real provider or mail client on the consumer's staging origin before enabling it.
+- Email links and OpenID Connect providers are opt-in and use the existing schema. Provider ID tokens work with any configured
+  provider, including from native clients when `nativeClients` is already on. Test each method with a real provider or mail
+  client on the consumer's staging origin.
 - `auth-migrations` generates prefix-aware SQL for the agent access preview, and `checkAuthSchema` can verify it. The
   application reviews and applies each component. Run the check against a staging database first.
 - Exhaustive security event and schema finding handlers must accept the new values listed in the upgrade guide.
