@@ -1,6 +1,6 @@
 {
   "name": "@santi020k/auth-testing",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Miniflare D1 fixtures, request helpers and contract vectors for applications that use these Auth packages.",
   "license": "MIT",
   "author": {
