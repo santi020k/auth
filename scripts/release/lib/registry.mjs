@@ -6,36 +6,23 @@ export function planPublish({ localIntegrity, registryVersionExists, registryInt
   return "error-mismatch";
 }
 
-export function planInitialPublication({ allowInitialPublish, packageExists }) {
-  if (packageExists) return "existing";
-  return allowInitialPublish ? "bootstrap" : "reject";
+/**
+ * npm trusted publishing can only publish a new version of a package that already exists, so a missing package stops
+ * the release before anything is published.
+ */
+export function missingPackageIssue({ name, packageExists }) {
+  if (packageExists) return null;
+  return (
+    `${name} does not exist on npm. Trusted publishing cannot create a package: publish its first version by hand, ` +
+    "configure this workflow as its trusted publisher, and run the release again."
+  );
 }
 
-export function bootstrapContextIssue({ allowInitialPublish, dryRun, eventName, githubActions, ref }) {
-  if (!allowInitialPublish || dryRun) return null;
-  if (githubActions === "true" && eventName === "workflow_dispatch" && ref === "refs/heads/main") return null;
-  return "Initial publication is allowed only by an explicit GitHub Actions workflow_dispatch on main.";
-}
-
-export function captureBootstrapCredential(environment) {
-  const bootstrapToken = environment.NPM_BOOTSTRAP_TOKEN;
-  delete environment.NPM_BOOTSTRAP_TOKEN;
-  delete environment.NODE_AUTH_TOKEN;
-  return bootstrapToken;
-}
-
-export function publicationEnvironment({ bootstrapToken, environment, initialPublication }) {
+/** Publishes with the job's OIDC token only: any static npm token in the environment is removed. */
+export function publicationEnvironment(environment) {
   const sanitized = { ...environment };
-  delete sanitized.NPM_BOOTSTRAP_TOKEN;
   delete sanitized.NODE_AUTH_TOKEN;
-
-  if (initialPublication === "bootstrap") {
-    if (!bootstrapToken) throw new Error("The npm bootstrap credential is required for initial publication.");
-    delete sanitized.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
-    delete sanitized.ACTIONS_ID_TOKEN_REQUEST_URL;
-    sanitized.NODE_AUTH_TOKEN = bootstrapToken;
-  }
-
+  delete sanitized.NPM_TOKEN;
   return sanitized;
 }
 

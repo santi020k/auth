@@ -8,11 +8,9 @@ import { fileURLToPath } from "node:url";
 import { assertTarballFiles, packPackage, readPackedManifest, unresolvedProtocolIssues } from "./lib/pack.mjs";
 import { readWorkspacePackages, topologicalOrder } from "./lib/packages.mjs";
 import {
-  bootstrapContextIssue,
-  captureBootstrapCredential,
   createAndPushTag,
+  missingPackageIssue,
   npmView,
-  planInitialPublication,
   planPublish,
   planTag,
   publicationEnvironment,
@@ -23,7 +21,6 @@ import {
 import { validateFixedGroupCoherence, validatePackageMetadata } from "./lib/validate.mjs";
 
 const dryRun = process.argv.includes("--dry-run");
-const allowInitialPublish = process.argv.includes("--bootstrap-missing");
 function optionValue(name) {
   const index = process.argv.indexOf(name);
   if (index === -1) return null;
@@ -40,7 +37,6 @@ const packedDir = optionValue("--packed");
 const PACKED_MANIFEST = "packed.json";
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 const packagesRoot = join(repoRoot, "packages");
-const bootstrapToken = captureBootstrapCredential(process.env);
 
 function log(message) {
   process.stdout.write(`${message}\n`);
@@ -114,16 +110,11 @@ function planPackage(pkg, packDir, packed) {
   const pkgDir = join(packagesRoot, pkg.dir);
   const spec = `${pkg.manifest.name}@${pkg.manifest.version}`;
 
-  const initialPublication = planInitialPublication({
-    allowInitialPublish,
+  const missing = missingPackageIssue({
+    name: pkg.manifest.name,
     packageExists: npmView(pkg.manifest.name, "name") !== null,
   });
-  if (initialPublication === "reject") {
-    throw new Error(
-      `${pkg.manifest.name} does not exist on npm yet. Its initial publication must be completed ` +
-        "through the explicitly authorized GitHub Actions bootstrap mode before ordinary OIDC releases can continue.",
-    );
-  }
+  if (missing) throw new Error(missing);
 
   const tarball = packed ? prepackedTarball(pkg, packed) : packPackage(pkgDir, packDir);
   const registryVersion = npmView(spec, "version");
@@ -143,7 +134,6 @@ function planPackage(pkg, packDir, packed) {
 
   return {
     decision,
-    initialPublication,
     integrity: tarball.integrity,
     name: pkg.manifest.name,
     spec,
@@ -178,11 +168,7 @@ function publishEntry(entry) {
   // the bytes approved above.
   const publishResult = spawnSync("pnpm", ["publish", entry.tarballPath, "--access", "public", "--no-git-checks"], {
     cwd: repoRoot,
-    env: publicationEnvironment({
-      bootstrapToken,
-      environment: process.env,
-      initialPublication: entry.initialPublication,
-    }),
+    env: publicationEnvironment(process.env),
     stdio: "inherit",
   });
   if (publishResult.status !== 0) {
@@ -263,15 +249,6 @@ function writeSummary(releaseCommit, plan) {
 }
 
 async function run() {
-  const contextIssue = bootstrapContextIssue({
-    allowInitialPublish,
-    dryRun,
-    eventName: process.env.GITHUB_EVENT_NAME ?? "",
-    githubActions: process.env.GITHUB_ACTIONS ?? "",
-    ref: process.env.GITHUB_REF ?? "",
-  });
-  if (contextIssue) throw new Error(contextIssue);
-
   const order = loadReleasableOrder();
   const version = order[0].manifest.version;
   checkReleaseBranch(version);

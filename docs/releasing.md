@@ -1,8 +1,7 @@
 # Package releases
 
-The eight Auth packages publish together using npm trusted publishing. They first shipped as a group in v0.4.0.
-`@santi020k/auth-cloudflare` retains its public compatibility subpaths. The one-time bootstrap below applies when
-introducing a package that does not yet exist on npm.
+The eight Auth packages publish together using npm trusted publishing. No npm token is stored anywhere: the release
+workflow exchanges its GitHub OIDC token for a short-lived publish credential.
 
 ## Fixed release group
 
@@ -43,28 +42,10 @@ changelog changes, obtain the required independent pre-push review, then open a 
 to `main`. The release pull request must include compatibility and migration notes plus a rollback or forward-recovery
 plan.
 
-## Initial npm publication
+## Trusted publishers
 
-npm requires a package to exist before a trusted publisher can be attached to it. The first publication of an absent
-package therefore uses a one-time granular npm token, but publication still runs only through GitHub Actions:
-
-1. Create a short-lived granular npm token scoped to `@santi020k`, with publish permission and bypass 2FA. npm cannot
-   select package names that do not exist yet, so the release script narrows actual token use to packages missing from
-   the registry and strips it from every existing-package publish, registry verification, tag, and release step.
-2. Store it as `NPM_BOOTSTRAP_TOKEN` in the Auth Infisical project, `prod` environment, at
-   `/github/release-package`. Never copy it into a GitHub secret or repository file.
-3. From the Actions page, run `Release packages` on `main` with `bootstrap_missing_packages` enabled. The workflow loads
-   the token through the existing least-privileged Infisical OIDC identity, runs the complete repository gate, builds
-   the complete fixed-group plan before mutating npm, uses the token only for absent-package creation, uses OIDC for
-   existing packages, publishes in dependency order, verifies each version, removes the credential from the release
-   process, and creates immutable tags and the GitHub Release.
-4. Configure npm trusted publishing for every newly created package, verify one ordinary workflow release, then delete
-   the Infisical bootstrap secret and revoke the npm token.
-
-The release script rejects `--bootstrap-missing` outside an explicit GitHub Actions `workflow_dispatch` on `main`.
-Ordinary merged-release and recovery runs remain token-free and refuse packages that have not completed bootstrap.
-
-Immediately after the new packages exist, configure npm trusted publishing for each one with:
+npm trusted publishing can only publish a new version of a package that already exists. Every package has this
+trusted publisher:
 
 - GitHub owner: `santi020k`
 - Repository: `auth`
@@ -86,14 +67,13 @@ Release, or public artifact.
 
 ## Automated releases
 
-After the trusted publishers exist, merging an exact `release/v<semver>` pull request runs `Release packages`. The
+Merging an exact `release/v<semver>` pull request runs `Release packages`. The
 merge requires explicit publication authorization because it starts the release workflow. The workflow requires the
 complete repository gate (`pnpm verify`, which includes `check:release`'s metadata, Changesets
 coherence, and pack validation for all eight packages) for the exact commit being released. It asks GitHub whether the
 newest full `CI` run (`push` or `workflow_dispatch`, never an affected pull-request run) for that commit SHA completed
 successfully. Only that positive result lets the release rebuild the packages and rerun `check:release` instead of the
-whole gate; an unfinished, failed, missing, or unreadable CI result, and every bootstrap publication, runs
-`pnpm verify` in the release job. CI and the release start together on a merge, so the first run normally still
+whole gate; an unfinished, failed, missing, or unreadable CI result runs `pnpm verify` in the release job. CI and the release start together on a merge, so the first run normally still
 validates itself; recovery reruns of an already validated commit reuse the CI result.
 
 The workflow runs in two jobs so that third-party code never runs next to publishing credentials:
@@ -113,7 +93,7 @@ A merged pull request starts a release only when its branch is `release/v*` in t
 1. Re-validates every package's metadata and refuses to continue if any package is still private or the fixed group
    has drifted.
 2. Builds the full publish plan for every package — compute its packed tarball's integrity and compare against the
-   npm registry — **before publishing anything**. If any package hasn't completed its Actions-only bootstrap yet, an
+   npm registry — **before publishing anything**. If any package does not exist on npm yet, an
    already-published version's integrity doesn't match the commit being released, or registry state cannot be read
    reliably, the whole run fails before a single package is published.
 3. Publishes each pre-validated tarball through npm OIDC, strictly in dependency order, then verifies every published
