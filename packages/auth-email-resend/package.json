@@ -1,6 +1,6 @@
 {
   "name": "@santi020k/auth-email-resend",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "description": "Resend delivery and localized templates for Better Auth sign-in codes and links, with redacted delivery hooks.",
   "license": "MIT",
   "author": {

@@ -1,6 +1,6 @@
 {
   "name": "@santi020k/auth-hono",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "description": "Hono middleware for Better Auth sessions, recent sign-in, CORS and machine bearer credentials.",
   "license": "MIT",
   "author": {

@@ -226,3 +226,25 @@ The base schema stays at version 1. No secret rotation or cookie change is requi
 For a consumer rollback, disable `socialProviders` first, because returning to 0.8 restores the unverified-email behavior.
 Remove the new sign-in options, disable agent routing, and revoke affected grants, then return to the previous exact package
 pin. Keep the additive tables and migration history.
+
+## Stable contract, security hardening, and API cleanup (v1.0.0)
+
+- **First stable release.** From 1.0 the eight packages follow semantic versioning for the stable surface in the
+  [v1 contract](v1-contract.md). Agent access, action approvals and the agent migrations stay previews and are marked
+  `@experimental`.
+- **Breaking changes:** the 0.x compatibility surfaces are removed, thrown errors use `auth_<area>_<reason>` codes, Hono
+  error bodies are `{ code, message }`, and several package APIs are renamed or reshaped. The
+  [upgrade guide](upgrading.md#09-to-10) maps every change to its replacement. Most show up as type errors; search the
+  application for the renamed error codes and Hono `body.error` reads, which change only at runtime.
+- **Security hardening:** per-address limits on code requests and sign-ins, a 15-minute fresh session to add a passkey or
+  unlink a provider, an emergency lockout that also removes passkeys and provider links, IPv6 /64 counting, and a 64 KiB
+  request body limit. Raise `emailAddressRateLimit` and `emailOtpAttemptLimit` in test suites that sign one address in many
+  times.
+- **Release pipeline:** publication runs only through npm trusted publishing; the one-time npm token mode is gone.
+
+The base schema stays at version 1. No migration, secret rotation or cookie change is required: the new limits reuse the
+existing `rateLimit`, `passkey`, `account` and `session` tables.
+
+For a consumer rollback, return to the previous exact 0.9.0 pin and restore the code that used the removed names. Users
+who were locked out after the upgrade lost their passkeys and provider links by design, and they sign in again with an
+email code. Passkeys or provider links created under 1.0 keep working on 0.9. Keep the migration history unchanged.
