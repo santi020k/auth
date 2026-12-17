@@ -24,6 +24,18 @@ and each package's `CHANGELOG.md` records its full history.
 5. Keep the previous exact pin and build available until those checks pass. Leave the additive tables and the
    migration history in place when you roll back.
 
+## 1.0 to 1.1
+
+No D1 migration, secret rotation or cookie change is required. These changes only affect the agent access preview, so
+apps without `agentAccess` are unaffected.
+
+- Exhaustive security event handlers must accept the new agent events. See
+  [record agent activity](agent-access.md#record-agent-activity). Apps without `agentAccess` never receive them.
+- Test doubles that implement `AuthAgentAccess` must add `listConnections` and `disconnectClient`.
+- The protected resource metadata and `WWW-Authenticate` challenges no longer list `offline_access`. An MCP client
+  that copied its scopes from there must read them from the authorization server metadata to keep renewing access.
+  Check renewal with each supported client before rollout.
+
 ## 0.9 to 1.0
 
 1.0 is the first stable release. The base schema stays at version 1 and no migration is needed. Most changes below

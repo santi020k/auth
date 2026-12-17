@@ -11,6 +11,8 @@ import { APIError, type AuthContext, type betterAuth, type GenericEndpointContex
 import { isAPIError } from "better-auth/api";
 
 import { type AuthAgentActionApprovals, createAgentActionApprovals } from "./agent-approvals.js";
+import { type AuthAgentConnection, createAgentConnectionStore } from "./agent-connections.js";
+import { type AgentEventReporter, createAgentEventHook } from "./agent-events.js";
 
 /**
  * Preview: part of agent access, which can change in a minor release.
@@ -87,6 +89,13 @@ export interface AuthAgentAccess {
   authorize(request: Request, requiredScopes: readonly string[]): Promise<AuthAgentPrincipal | Response>;
   /** Disconnect all agents belonging to an application-authorized user ID. */
   disconnect(userId: string): Promise<void>;
+  /**
+   * Disconnect one agent and leave the user's other agents connected. Pass an application-authorized user ID.
+   * False means that client had no grant to remove. Authorizations still in progress must start again.
+   */
+  disconnectClient(userId: string, clientId: string): Promise<boolean>;
+  /** List the agents an application-authorized user ID has approved, oldest first. */
+  listConnections(userId: string): Promise<AuthAgentConnection[]>;
 }
 
 const AGENT_CLIENT_POST_PATHS: readonly string[] = ["/oauth2/register", "/oauth2/token", "/oauth2/revoke"];
@@ -191,7 +200,14 @@ interface AgentConfiguration {
 
 export function configureAgentAccess(
   options: AuthAgentOptions,
-  app: { baseURL: string; origin: string; basePath: string; userTable: string; database: D1Database },
+  app: {
+    baseURL: string;
+    origin: string;
+    basePath: string;
+    userTable: string;
+    database: D1Database;
+    report: AgentEventReporter;
+  },
   authorizeEmail: (email: string) => boolean | Promise<boolean>,
 ): AgentConfiguration {
   if (
@@ -221,29 +237,8 @@ export function configureAgentAccess(
   const refreshTable = prefix + "oauthRefreshToken";
   const accessTable = prefix + "oauthAccessToken";
   const consentTable = prefix + "oauthConsent";
-  const generationTable = prefix + "agentGrantGeneration";
-  const grantTables = [accessTable, refreshTable, consentTable];
-
-  function disconnectStatements(userId: string): D1PreparedStatement[] {
-    const advanceGeneration = app.database
-      .prepare(
-        `INSERT INTO "${generationTable}" ("userId", "generation")
-         SELECT "id", ? FROM "${app.userTable}" WHERE "id" = ?
-         ON CONFLICT ("userId") DO UPDATE SET "generation" = excluded."generation"`,
-      )
-      .bind(crypto.randomUUID(), userId);
-    const removeGrant = (table: string) =>
-      app.database.prepare(`DELETE FROM "${table}" WHERE "userId" = ?`).bind(userId);
-    return [advanceGeneration, ...grantTables.map(removeGrant)];
-  }
-
-  async function generation(userId: string): Promise<string> {
-    const row = await app.database
-      .prepare(`SELECT "generation" FROM "${generationTable}" WHERE "userId" = ?`)
-      .bind(userId)
-      .first<{ generation: string }>();
-    return row?.generation ?? "initial";
-  }
+  const { report } = app;
+  const connections = createAgentConnectionStore(app.database, prefix);
 
   const oauthOptions: OAuthOptions<Scope[]> = {
     accessTokenExpiresIn: 3600,
@@ -255,7 +250,7 @@ export function configureAgentAccess(
     clientRegistrationDefaultScopes: [...scopes, "offline_access"],
     consentPage: options.consentPage,
     customAccessTokenClaims: async ({ user, referenceId }) => {
-      if (!user || !(await authorizeEmail(user.email)) || referenceId !== (await generation(user.id))) {
+      if (!user || !(await authorizeEmail(user.email)) || referenceId !== (await connections.generation(user.id))) {
         throw new APIError("BAD_REQUEST", { error: "invalid_grant" });
       }
       return {};
@@ -265,7 +260,8 @@ export function configureAgentAccess(
       if (
         !user ||
         !(await authorizeEmail(user.email)) ||
-        (grantType === "authorization_code" && verificationValue?.referenceId !== (await generation(user.id)))
+        (grantType === "authorization_code" &&
+          verificationValue?.referenceId !== (await connections.generation(user.id)))
       ) {
         throw new APIError("BAD_REQUEST", { error: "invalid_grant" });
       }
@@ -276,7 +272,7 @@ export function configureAgentAccess(
     loginPage: options.loginPage,
     postLogin: {
       page: options.consentPage,
-      consentReferenceId: ({ user }) => generation(user.id),
+      consentReferenceId: ({ user }) => connections.generation(user.id),
       shouldRedirect: () => false,
     },
     prefix: { opaqueAccessToken: ACCESS_PREFIX },
@@ -298,6 +294,13 @@ export function configureAgentAccess(
   const providerPlugin = oauthProvider(oauthOptions);
   const plugin: AgentConfiguration["plugin"] = {
     ...providerPlugin,
+    hooks: {
+      ...providerPlugin.hooks,
+      after: [
+        ...providerPlugin.hooks.after,
+        createAgentEventHook({ accessTable, database: app.database, report, tokenPrefix: ACCESS_PREFIX }),
+      ],
+    },
     onRequest: async (request, context) => {
       if (new URL(request.url).pathname === `${app.basePath}/oauth2/register`) {
         const metadata: unknown = await request
@@ -311,7 +314,7 @@ export function configureAgentAccess(
   };
 
   return {
-    disconnectStatements,
+    disconnectStatements: connections.disconnectAllStatements,
     plugin,
     access(auth): AuthAgentAccess {
       // The provider accepts the common context, independent of the auth instance's plugin tuple.
@@ -322,7 +325,8 @@ export function configureAgentAccess(
       function challenge(status: 401 | 403, requiredScopes: readonly string[], error?: string): Response {
         const details = [
           `resource_metadata="${metadata}"`,
-          `scope="${[...requiredScopes, "offline_access"].join(" ")}"`,
+          // Renewal is not a resource requirement. Clients find offline_access in the authorization server metadata.
+          `scope="${requiredScopes.join(" ")}"`,
         ];
         if (error) details.push(`error="${error}"`);
         return Response.json(
@@ -338,7 +342,13 @@ export function configureAgentAccess(
         if (!isAgentResource(request, resource, app.origin)) return oauthFailure(403, "forbidden");
         const authorization = request.headers.get("Authorization");
         const token = opaqueBearerToken(authorization);
-        if (!token) return challenge(401, requiredScopes, authorization === null ? undefined : "invalid_token");
+        // Clients discover the authorization server with a request that has no credentials. That is not a rejection.
+        if (authorization === null) return challenge(401, requiredScopes);
+        const invalidToken = async () => {
+          await report({ reason: "token_invalid", type: "agent_request_rejected" });
+          return challenge(401, requiredScopes, "invalid_token");
+        };
+        if (!token) return invalidToken();
 
         const lookup = (await provider()).requireActiveAccessToken(token);
         const claims = await Promise.resolve(lookup).catch((error: unknown) => {
@@ -346,8 +356,10 @@ export function configureAgentAccess(
           return null;
         });
         const principal = resolveAgentPrincipal(claims, resource, issuer);
-        if (!principal) return challenge(401, requiredScopes, "invalid_token");
+        if (!principal) return invalidToken();
         if (!requiredScopes.every((scope) => principal.scopes.includes(scope))) {
+          const { clientId, userId } = principal;
+          await report({ clientId, reason: "insufficient_scope", type: "agent_request_rejected", userId });
           return challenge(403, requiredScopes, "insufficient_scope");
         }
         return { principal, token, expiresAt: (claims?.exp ?? 0) * 1000 };
@@ -362,10 +374,16 @@ export function configureAgentAccess(
           resource,
           authenticate: async (request, scope) => {
             const grant = await authenticate(request, [scope]);
-            return grant instanceof Response
-              ? grant
-              : { tokenValue: grant.token.slice(ACCESS_PREFIX.length), expiresAt: grant.expiresAt };
+            if (grant instanceof Response) return grant;
+            const { clientId, userId } = grant.principal;
+            return {
+              clientId,
+              expiresAt: grant.expiresAt,
+              tokenValue: grant.token.slice(ACCESS_PREFIX.length),
+              userId,
+            };
           },
+          report,
           browserSession: async (cookie) => {
             const session = await auth.api.getSession({
               headers: new Headers({ Cookie: cookie }),
@@ -410,7 +428,7 @@ export function configureAgentAccess(
             resource,
             authorization_servers: [issuer],
             bearer_methods_supported: ["header"],
-            scopes_supported: [...scopes, "offline_access"],
+            scopes_supported: scopes,
           }),
         resolveConsent: async (query) => {
           if (!(await verifyOAuthQueryParams(query, (await authContext()).secret))) return null;
@@ -432,8 +450,15 @@ export function configureAgentAccess(
           return grant instanceof Response ? grant : grant.principal;
         },
         disconnect: async (userId) => {
-          await app.database.batch(disconnectStatements(userId));
+          await app.database.batch(connections.disconnectAllStatements(userId));
+          await report({ type: "agents_disconnected_all", userId });
         },
+        disconnectClient: async (userId, clientId) => {
+          const disconnected = await connections.disconnectClient(userId, clientId);
+          if (disconnected) await report({ clientId, type: "agent_disconnected", userId });
+          return disconnected;
+        },
+        listConnections: (userId) => connections.list(userId),
       };
     },
   };

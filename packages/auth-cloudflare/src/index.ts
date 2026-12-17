@@ -4,6 +4,7 @@ import { makeSignature } from "better-auth/crypto";
 import { bearer, captcha, emailOTP, genericOAuth, magicLink as magicLinkPlugin } from "better-auth/plugins";
 
 import { configureAgentAccess, prepareAgentRequest } from "./agent.js";
+import type { AuthAgentSecurityEvent } from "./agent-events.js";
 import { createNativeSessionTransport } from "./native-session.js";
 import { isPasskeyAuthenticationUserVerified, isPasskeyRegistrationUserVerified } from "./passkey-verification.js";
 import {
@@ -80,6 +81,8 @@ import type {
 
 export type { AuthAgentAccess, AuthAgentConsent, AuthAgentOptions, AuthAgentPrincipal } from "./agent.js";
 export type { AuthAgentAction, AuthAgentActionApprovals } from "./agent-approvals.js";
+export type { AuthAgentConnection } from "./agent-connections.js";
+export type { AuthAgentSecurityEvent } from "./agent-events.js";
 export {
   isRecentAuthentication,
   normalizeAuthEmail,
@@ -197,7 +200,12 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
 
   const { currentSecret, retainedSecrets } = resolveAuthSecrets(options);
   const nativeTransport = createNativeSessionTransport(currentSecret, retainedSecrets);
-  const agentApp = { ...policy, database: options.database, userTable: policy.tableNames.user };
+  const agentApp = {
+    ...policy,
+    database: options.database,
+    report: (event: AuthAgentSecurityEvent) => emitSecurityEvent(options.onSecurityEvent, event),
+    userTable: policy.tableNames.user,
+  };
   const agent = options.agentAccess
     ? configureAgentAccess(options.agentAccess, agentApp, (email) => authorizeEmail(normalizeAuthEmail(email)))
     : undefined;
