@@ -14,7 +14,7 @@ const page = authSite.page({
 
 <BaseLayout page={page} documentationOrigin={authSite.options.siteUrl}>
   <div class="sign-in-page">
-    <SignIn />
+    <SignIn providers={[{ id: "example", label: "Example SSO" }]} />
   </div>
 </BaseLayout>
 

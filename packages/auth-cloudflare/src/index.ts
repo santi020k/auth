@@ -2,15 +2,32 @@ import { passkey } from "@better-auth/passkey";
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { APIError, betterAuth, type BetterAuthOptions } from "better-auth";
 import { makeSignature } from "better-auth/crypto";
-import { bearer, captcha, emailOTP } from "better-auth/plugins";
+import { bearer, captcha, emailOTP, genericOAuth, magicLink as magicLinkPlugin } from "better-auth/plugins";
 
 import { type AuthAgentAccess, type AuthAgentOptions, configureAgentAccess, prepareAgentRequest } from "./agent.js";
 import { createNativeSessionTransport } from "./native-session.js";
 import { isPasskeyAuthenticationUserVerified, isPasskeyRegistrationUserVerified } from "./passkey-verification.js";
+import {
+  type AuthMagicLinkOptions,
+  type AuthOidcProvider,
+  hasIdToken,
+  MAGIC_LINK_SEND_PATH,
+  MAGIC_LINK_VERIFY_PATH,
+  magicLinkEmail,
+  magicLinkSendRequest,
+  magicLinkVerifyRequest,
+  PROVIDER_CALLBACK_PREFIX,
+  providerFormPost,
+  resolveMagicLink,
+  resolveOidcProviders,
+  SOCIAL_SIGN_IN_PATH,
+  usesOidcProvider,
+} from "./sign-in-methods.js";
 import { type AuthTableNames, resolveAuthTableNames } from "./tables.js";
 
 export type { AuthAgentAccess, AuthAgentConsent, AuthAgentOptions, AuthAgentPrincipal } from "./agent.js";
 export type { AuthAgentAction, AuthAgentActionApprovals } from "./agent-approvals.js";
+export type { AuthMagicLinkEmail, AuthMagicLinkOptions, AuthOidcProvider } from "./sign-in-methods.js";
 export { type AuthTableNames, resolveAuthTableNames } from "./tables.js";
 
 const DEFAULT_SESSION_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
@@ -30,7 +47,12 @@ export const NATIVE_AUTH_CLIENT_HEADER = "X-Santi-Auth-Client";
 export const NATIVE_AUTH_CLIENT_VALUE = "native";
 /** Response header that carries the signed bearer session token to a native client. */
 export const NATIVE_AUTH_TOKEN_HEADER = "set-auth-token";
-const NATIVE_UNSAFE_PATHS = ["/email-otp/send-verification-otp", "/sign-in/email-otp", "/sign-out"] as const;
+const NATIVE_UNSAFE_PATHS = [
+  "/email-otp/send-verification-otp",
+  "/sign-in/email-otp",
+  SOCIAL_SIGN_IN_PATH,
+  "/sign-out",
+] as const;
 const NATIVE_SAFE_PATHS = ["/get-session"] as const;
 
 /**
@@ -103,6 +125,14 @@ export type AuthSecurityEvent =
   | { email: string; type: "email_otp_delivery_suppressed" }
   | { type: "email_otp_issuance_failed" }
   | { email: string; type: "email_otp_requested" }
+  | { type: "email_otp_verification_error" }
+  | { email: string; type: "magic_link_delivery_failed" }
+  | { email: string; type: "magic_link_delivery_suppressed" }
+  | { type: "magic_link_issuance_failed" }
+  | { email: string; type: "magic_link_requested" }
+  | { type: "magic_link_verification_error" }
+  | { providerId: string; type: "provider_account_linked"; userId: string }
+  | { providerId: string; type: "provider_account_unlinked"; userId: string }
   | { revokedSessions: number; type: "emergency_lockout"; userId: string }
   | { origin: string | null; path: string; type: "request_origin_rejected" }
   | { path: string; type: "request_rate_limited" }
@@ -129,7 +159,15 @@ interface BaseAuthPolicyConfiguration {
    * (`Authorization: Bearer <token>`) instead of a cookie. Passkeys stay browser-only. Default: false.
    */
   nativeClients?: boolean;
-  /** Optional Better Auth social providers. Credentials remain consumer-owned secrets. */
+  /**
+   * OpenID Connect identity providers such as Okta, Auth0, Keycloak, or a single-tenant Microsoft Entra
+   * directory. They use the same client calls and callback routes as `socialProviders`.
+   */
+  oidcProviders?: readonly AuthOidcProvider[];
+  /**
+   * Optional Better Auth social providers. Credentials remain consumer-owned secrets. The provider must
+   * report the email as verified, or the sign-in is rejected.
+   */
   socialProviders?: BetterAuthOptions["socialProviders"];
   tablePrefix?: string;
   /** Optional Cloudflare Turnstile protection for authentication endpoints. */
@@ -148,6 +186,8 @@ export interface AuthTurnstileOptions {
 interface AuthRuntimeOptions {
   agentAccess?: AuthAgentOptions;
   database: D1Database;
+  /** Email a single-use sign-in link as an alternative to the six-digit code. Off unless configured. */
+  magicLink?: AuthMagicLinkOptions;
   onSecurityEvent?: AuthSecurityEventListener;
   sendVerificationOTP(email: AuthEmail): Promise<void>;
   sessionExpiresIn?: number;
@@ -276,6 +316,13 @@ function invalidSignInCodeResponse(): Response {
   );
 }
 
+function invalidMagicLinkResponse(): Response {
+  return Response.json(
+    { code: "INVALID_MAGIC_LINK", message: "This sign-in link is invalid or has expired" },
+    { headers: { "Cache-Control": "no-store" }, status: 400 },
+  );
+}
+
 function deferLifecycleTask(task: () => Promise<void>): Promise<void> {
   return new Promise<void>((resolve) => {
     setTimeout(resolve, 0);
@@ -393,10 +440,10 @@ export function isRecentAuthentication(
   return Number.isFinite(authenticatedAt) && authenticatedAt <= now && now - authenticatedAt <= maxAgeSeconds * 1000;
 }
 
-function resolveTurnstileOptions(options: AuthTurnstileOptions, policy: AuthPolicy) {
+function resolveTurnstileOptions(options: AuthTurnstileOptions, policy: AuthPolicy, defaultEndpoints: string[]) {
   const secretKey = options.secretKey.trim();
   if (secretKey.length < 20) throw new Error("auth_turnstile_secret_invalid");
-  const endpoints = [...(options.endpoints ?? ["/email-otp/send-verification-otp"])];
+  const endpoints = [...(options.endpoints ?? defaultEndpoints)];
   if (endpoints.length === 0 || endpoints.some((endpoint) => !/^\/[A-Za-z0-9/*_-]+$/u.test(endpoint))) {
     throw new Error("auth_turnstile_endpoint_invalid");
   }
@@ -690,6 +737,10 @@ async function rejectUnauthorizedEmail(
     if (email) await reportSecurityEvent(enforcement, { email, type: "email_otp_delivery_suppressed" });
     return genericEmailResponse();
   }
+  if (path === policy.basePath + MAGIC_LINK_SEND_PATH) {
+    if (email) await reportSecurityEvent(enforcement, { email, type: "magic_link_delivery_suppressed" });
+    return genericEmailResponse();
+  }
   if (path === policy.basePath + EMAIL_OTP_SIGN_IN_PATH) {
     if (email) await reportSecurityEvent(enforcement, { email, path, type: "credentials_rejected" });
     return enforcement.signInReachesProtocol ? null : invalidSignInCodeResponse();
@@ -755,7 +806,8 @@ async function enforceEmailAdmission(
   path: string,
   enforcement: AuthRequestEnforcement,
 ): Promise<Response | null> {
-  if (enforcement.codeRequest && path === policy.basePath + EMAIL_OTP_SEND_PATH) {
+  const sendsEmail = [EMAIL_OTP_SEND_PATH, MAGIC_LINK_SEND_PATH].some((suffix) => path === policy.basePath + suffix);
+  if (enforcement.codeRequest && sendsEmail) {
     return enforcement.codeRequest(request);
   }
   const email = await requestEmail(request);
@@ -796,7 +848,7 @@ export function enforceOwnerAuthRequest(policy: OwnerAuthPolicy, request: Reques
   return enforceAuthRequest(policy, (email) => email === policy.ownerEmail, "invalid_owner_credentials", request);
 }
 
-function isEmailOtpRequest(policy: AuthPolicy, request: Request, path: string): boolean {
+function isPostTo(policy: AuthPolicy, request: Request, path: string): boolean {
   return request.method.toUpperCase() === "POST" && new URL(request.url).pathname === policy.basePath + path;
 }
 
@@ -809,16 +861,22 @@ async function bufferedRequest(request: Request): Promise<Request> {
   });
 }
 
+const SESSION_INDEPENDENT_POST_PATHS: readonly string[] = [
+  EMAIL_OTP_SEND_PATH,
+  EMAIL_OTP_SIGN_IN_PATH,
+  MAGIC_LINK_SEND_PATH,
+  MAGIC_LINK_VERIFY_PATH,
+  "/passkey/verify-authentication",
+  SOCIAL_SIGN_IN_PATH,
+];
+
 function isSessionIndependentRequest(policy: AuthPolicy, request: Request): boolean {
   const method = request.method.toUpperCase();
-  const path = new URL(request.url).pathname;
-  return (
-    path === `${policy.basePath}/sign-out` ||
-    (method === "POST" && path === policy.basePath + EMAIL_OTP_SEND_PATH) ||
-    (method === "POST" && path === policy.basePath + EMAIL_OTP_SIGN_IN_PATH) ||
-    (method === "GET" && path === `${policy.basePath}/passkey/generate-authenticate-options`) ||
-    (method === "POST" && path === `${policy.basePath}/passkey/verify-authentication`)
-  );
+  const path = new URL(request.url).pathname.slice(policy.basePath.length);
+  if (path === "/sign-out" || path.startsWith(PROVIDER_CALLBACK_PREFIX)) return true;
+  return method === "POST"
+    ? SESSION_INDEPENDENT_POST_PATHS.includes(path)
+    : method === "GET" && path === "/passkey/generate-authenticate-options";
 }
 
 /** A session whose email the application no longer authorizes may only sign out or start a new sign-in. */
@@ -944,14 +1002,14 @@ function resolveAuthSecrets(options: AuthSecretOptions): { currentSecret: string
 function registeredAuthPaths(
   basePath: string,
   endpoints: { path?: string | undefined }[],
-  providers: BetterAuthOptions["socialProviders"],
+  providerIds: ReadonlySet<string>,
 ): Set<string> {
   const unused = new Set<string>(UNUSED_EMAIL_OTP_PATHS);
   const paths = new Set<string>();
   for (const { path } of endpoints) {
     if (path && !path.includes(":") && !unused.has(path)) paths.add(basePath + path);
   }
-  for (const provider of Object.keys(providers ?? {})) paths.add(`${basePath}/callback/${provider}`);
+  for (const provider of providerIds) paths.add(basePath + PROVIDER_CALLBACK_PREFIX + provider);
   return paths;
 }
 
@@ -972,7 +1030,13 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
     "owner_auth_session_update_age_invalid",
   );
 
-  const turnstile = options.turnstile ? resolveTurnstileOptions(options.turnstile, policy) : null;
+  const magicLink = options.magicLink ? resolveMagicLink(options.magicLink, policy.origin) : null;
+  const emailEndpoints = [EMAIL_OTP_SEND_PATH, ...(magicLink ? [MAGIC_LINK_SEND_PATH] : [])];
+  const turnstile = options.turnstile ? resolveTurnstileOptions(options.turnstile, policy, emailEndpoints) : null;
+  const socialProviderIds = Object.keys(options.socialProviders ?? {});
+  const oidcProviders = resolveOidcProviders(options.oidcProviders, socialProviderIds);
+  const oidcProviderIds = new Set(oidcProviders.map(({ providerId }) => providerId));
+  const providerIds = new Set([...socialProviderIds, ...oidcProviderIds]);
 
   const { currentSecret, retainedSecrets } = resolveAuthSecrets(options);
   const nativeTransport = createNativeSessionTransport(currentSecret, retainedSecrets);
@@ -981,141 +1045,225 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
     ? configureAgentAccess(options.agentAccess, agentApp, (email) => authorizeEmail(normalizeAuthEmail(email)))
     : undefined;
 
-  const auth = betterAuth({
-    advanced: {
-      cookiePrefix: policy.cookiePrefix,
-      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
-      useSecureCookies: policy.secureCookies,
-    },
-    appName: options.appName.trim(),
-    basePath: policy.basePath,
-    baseURL: policy.baseURL,
-    database: options.database,
-    databaseHooks: {
-      session: {
-        create: {
-          before: async (session) => {
-            if (!(await authorizeUserId(options.database, policy.tableNames.user, session.userId, authorizeEmail))) {
-              throw new APIError("UNAUTHORIZED", { message: invalidCredentialsCode });
-            }
-          },
-          after: async (session) => {
-            await emitSecurityEvent(options.onSecurityEvent, {
-              sessionId: session.id,
-              type: "session_created",
-              userId: session.userId,
-            });
-          },
-        },
+  const createMagicLinkPlugin = (link: ReturnType<typeof resolveMagicLink>) =>
+    magicLinkPlugin({
+      expiresIn: link.expiresIn,
+      rateLimit: policy.emailOtpRateLimit,
+      sendMagicLink: async ({ email, token }) => {
+        const normalizedEmail = normalizeAuthEmail(email);
+        const event = { email: normalizedEmail, type: "magic_link_requested" } as const;
+        await emitSecurityEvent(options.onSecurityEvent, event);
+        try {
+          await link.send(magicLinkEmail(link, normalizedEmail, token));
+        } catch {
+          await emitSecurityEvent(options.onSecurityEvent, { ...event, type: "magic_link_delivery_failed" });
+        }
       },
-      user: {
-        create: {
-          before: async (user) => authorizeEmail(normalizeAuthEmail(user.email)),
-        },
-        update: {
-          before: async (user) => typeof user.email !== "string" || authorizeEmail(normalizeAuthEmail(user.email)),
-        },
+      storeToken: {
+        hash: (token) => makeSignature(`santi-auth/magic-link/v1\0${token}`, currentSecret),
+        type: "custom-hasher",
       },
-    },
-    account: { modelName: policy.tableNames.account },
-    emailAndPassword: { enabled: false },
-    plugins: [
-      emailOTP({
-        allowedAttempts: 5,
-        disableSignUp: false,
-        expiresIn: 10 * 60,
-        otpLength: 6,
-        rateLimit: policy.emailOtpRateLimit,
-        // Only the send route reaches delivery, and the handler runs that route after responding,
-        // so delivery finishes inside the same background task.
-        sendVerificationOTP: async ({ email, otp, type }) => {
-          const normalizedEmail = normalizeAuthEmail(email);
-          if (type !== "sign-in" || !(await authorizeEmail(normalizedEmail))) return;
-          await emitSecurityEvent(options.onSecurityEvent, { email: normalizedEmail, type: "email_otp_requested" });
-          try {
-            await options.sendVerificationOTP({ email: normalizedEmail, otp });
-          } catch {
-            await emitSecurityEvent(options.onSecurityEvent, {
-              email: normalizedEmail,
-              type: "email_otp_delivery_failed",
-            });
-          }
-        },
-        storeOTP: { hash: (otp) => makeSignature(`santi-auth/email-otp/v1\0${otp}`, currentSecret) },
-      }),
-      passkey({
-        advanced: { webAuthnChallengeCookie: `${policy.cookiePrefix}-passkey` },
-        authentication: {
-          afterVerification: async ({ clientData, verification }) => {
-            if (!isPasskeyAuthenticationUserVerified(verification)) {
-              throw new APIError("UNAUTHORIZED", { message: invalidCredentialsCode });
-            }
-            if (
-              !(await authorizePasskeyCredential(
-                options.database,
-                policy.tableNames.passkey,
-                policy.tableNames.user,
-                clientData.id,
-                authorizeEmail,
-              ))
-            ) {
-              throw new APIError("UNAUTHORIZED", { message: invalidCredentialsCode });
-            }
-          },
-        },
-        authenticatorSelection: { residentKey: "required", userVerification: "required" },
-        origin: policy.origin,
-        registration: {
-          afterVerification: ({ verification }) => {
-            if (!isPasskeyRegistrationUserVerified(verification)) {
-              throw new APIError("UNAUTHORIZED", { message: invalidCredentialsCode });
-            }
-          },
-        },
-        rpID: policy.relyingPartyId,
-        rpName: options.appName.trim(),
-        schema: { passkey: { modelName: policy.tableNames.passkey } },
-      }),
-      ...(agent ? [agent.plugin] : []),
-      ...(turnstile ? [captcha(turnstile)] : []),
-      ...(policy.nativeClients ? [bearer({ requireSignature: true })] : []),
-    ],
-    rateLimit: {
-      enabled: true,
-      max: 100,
-      modelName: policy.tableNames.rateLimit,
-      storage: "database",
-      window: 60,
-    },
-    secret: options.secrets === undefined ? options.secret : options.legacySecret,
-    secrets: options.secrets,
-    ...(options.socialProviders ? { socialProviders: options.socialProviders } : {}),
-    session: {
-      expiresIn: sessionExpiresIn,
-      modelName: policy.tableNames.session,
-      updateAge: sessionUpdateAge,
-    },
-    trustedOrigins: [policy.origin],
-    user: {
-      modelName: policy.tableNames.user,
-      validateUserInfo: async ({ source, user }) => {
-        if (typeof user.email !== "string") return { error: invalidCredentialsCode };
-        const email = normalizeAuthEmail(user.email);
-        if (await authorizeEmail(email)) return;
-        await emitSecurityEvent(options.onSecurityEvent, {
-          email,
-          path: source.method,
-          type: "credentials_rejected",
-        });
-        return { error: invalidCredentialsCode };
-      },
-    },
-    verification: { modelName: policy.tableNames.verification },
-  });
+    });
 
-  const knownPaths = registeredAuthPaths(policy.basePath, Object.values(auth.api), options.socialProviders);
+  const createInstance = (withOidc: boolean) =>
+    betterAuth({
+      advanced: {
+        cookiePrefix: policy.cookiePrefix,
+        ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+        useSecureCookies: policy.secureCookies,
+      },
+      appName: options.appName.trim(),
+      basePath: policy.basePath,
+      baseURL: policy.baseURL,
+      database: options.database,
+      databaseHooks: {
+        account: {
+          create: {
+            after: async ({ providerId, userId }) => {
+              await emitSecurityEvent(options.onSecurityEvent, { providerId, type: "provider_account_linked", userId });
+            },
+          },
+          delete: {
+            after: async ({ providerId, userId }) => {
+              await emitSecurityEvent(options.onSecurityEvent, {
+                providerId,
+                type: "provider_account_unlinked",
+                userId,
+              });
+            },
+          },
+        },
+        session: {
+          create: {
+            before: async (session) => {
+              if (!(await authorizeUserId(options.database, policy.tableNames.user, session.userId, authorizeEmail))) {
+                throw new APIError("UNAUTHORIZED", { message: invalidCredentialsCode });
+              }
+            },
+            after: async (session) => {
+              await emitSecurityEvent(options.onSecurityEvent, {
+                sessionId: session.id,
+                type: "session_created",
+                userId: session.userId,
+              });
+            },
+          },
+        },
+        user: {
+          create: {
+            before: async (user) => authorizeEmail(normalizeAuthEmail(user.email)),
+          },
+          update: {
+            before: async (user) => typeof user.email !== "string" || authorizeEmail(normalizeAuthEmail(user.email)),
+          },
+        },
+      },
+      account: {
+        // The email code always remains available, so removing the last provider cannot lock the user out.
+        accountLinking: { allowUnlinkingAll: true },
+        modelName: policy.tableNames.account,
+      },
+      emailAndPassword: { enabled: false },
+      plugins: [
+        emailOTP({
+          allowedAttempts: 5,
+          disableSignUp: false,
+          expiresIn: 10 * 60,
+          otpLength: 6,
+          rateLimit: policy.emailOtpRateLimit,
+          // Only the send route reaches delivery, and the handler runs that route after responding,
+          // so delivery finishes inside the same background task.
+          sendVerificationOTP: async ({ email, otp, type }) => {
+            const normalizedEmail = normalizeAuthEmail(email);
+            if (type !== "sign-in" || !(await authorizeEmail(normalizedEmail))) return;
+            await emitSecurityEvent(options.onSecurityEvent, { email: normalizedEmail, type: "email_otp_requested" });
+            try {
+              await options.sendVerificationOTP({ email: normalizedEmail, otp });
+            } catch {
+              await emitSecurityEvent(options.onSecurityEvent, {
+                email: normalizedEmail,
+                type: "email_otp_delivery_failed",
+              });
+            }
+          },
+          storeOTP: { hash: (otp) => makeSignature(`santi-auth/email-otp/v1\0${otp}`, currentSecret) },
+        }),
+        passkey({
+          advanced: { webAuthnChallengeCookie: `${policy.cookiePrefix}-passkey` },
+          authentication: {
+            afterVerification: async ({ clientData, verification }) => {
+              if (!isPasskeyAuthenticationUserVerified(verification)) {
+                throw new APIError("UNAUTHORIZED", { message: invalidCredentialsCode });
+              }
+              if (
+                !(await authorizePasskeyCredential(
+                  options.database,
+                  policy.tableNames.passkey,
+                  policy.tableNames.user,
+                  clientData.id,
+                  authorizeEmail,
+                ))
+              ) {
+                throw new APIError("UNAUTHORIZED", { message: invalidCredentialsCode });
+              }
+            },
+          },
+          authenticatorSelection: { residentKey: "required", userVerification: "required" },
+          origin: policy.origin,
+          registration: {
+            afterVerification: ({ verification }) => {
+              if (!isPasskeyRegistrationUserVerified(verification)) {
+                throw new APIError("UNAUTHORIZED", { message: invalidCredentialsCode });
+              }
+            },
+          },
+          rpID: policy.relyingPartyId,
+          rpName: options.appName.trim(),
+          schema: { passkey: { modelName: policy.tableNames.passkey } },
+        }),
+        ...(magicLink ? [createMagicLinkPlugin(magicLink)] : []),
+        ...(withOidc ? [genericOAuth({ config: oidcProviders })] : []),
+        ...(agent ? [agent.plugin] : []),
+        ...(turnstile ? [captcha(turnstile)] : []),
+        ...(policy.nativeClients ? [bearer({ requireSignature: true })] : []),
+      ],
+      rateLimit: {
+        enabled: true,
+        max: 100,
+        modelName: policy.tableNames.rateLimit,
+        storage: "database",
+        window: 60,
+      },
+      secret: options.secrets === undefined ? options.secret : options.legacySecret,
+      secrets: options.secrets,
+      ...(options.socialProviders ? { socialProviders: options.socialProviders } : {}),
+      session: {
+        expiresIn: sessionExpiresIn,
+        modelName: policy.tableNames.session,
+        updateAge: sessionUpdateAge,
+      },
+      trustedOrigins: [policy.origin],
+      user: {
+        modelName: policy.tableNames.user,
+        validateUserInfo: async ({ source, user }) => {
+          if (typeof user.email !== "string") return { error: invalidCredentialsCode };
+          const email = normalizeAuthEmail(user.email);
+          // An address the provider has not verified proves nothing about who owns it.
+          const unverified = source.method === "oauth" && user.emailVerified !== true;
+          if (!unverified && (await authorizeEmail(email))) return;
+          await emitSecurityEvent(options.onSecurityEvent, {
+            email,
+            path: source.method,
+            type: "credentials_rejected",
+          });
+          return { error: unverified ? "provider_email_not_verified" : invalidCredentialsCode };
+        },
+      },
+      verification: { modelName: policy.tableNames.verification },
+    });
+
+  const auth = createInstance(false);
+  // Better Auth runs OIDC discovery while it starts. A separate instance, started by the first request for one of these
+  // providers, keeps every other sign-in method working when an identity provider is slow or down.
+  let oidcAuth: ReturnType<typeof createInstance> | undefined;
+  async function protocolHandler(request: Request): Promise<Response> {
+    const path = new URL(request.url).pathname.slice(policy.basePath.length);
+    if (!(await usesOidcProvider(request, path, oidcProviderIds))) return auth.handler(request);
+    oidcAuth ??= createInstance(true);
+    return oidcAuth.handler(request);
+  }
+
+  const knownPaths = registeredAuthPaths(policy.basePath, Object.values(auth.api), providerIds);
   const agentAccess = agent?.access(auth);
+
+  function failedVerification(response: Response): Response {
+    if (response.status >= 500) {
+      const event: AuthSecurityEvent = { type: "email_otp_verification_error" };
+      options.waitUntil(deferLifecycleTask(() => emitSecurityEvent(options.onSecurityEvent, event)));
+    }
+    void response.body?.cancel().catch(() => undefined);
+    return invalidSignInCodeResponse();
+  }
+
+  async function verifyMagicLink(request: Request): Promise<Response> {
+    const verification = await magicLinkVerifyRequest(request);
+    if (!verification) return invalidMagicLinkResponse();
+    const response = await auth.handler(verification);
+    void response.body?.cancel().catch(() => undefined);
+    if (response.ok) {
+      const headers = new Headers({ "Cache-Control": "no-store" });
+      for (const cookie of response.headers.getSetCookie()) headers.append("Set-Cookie", cookie);
+      return Response.json({ success: true }, { headers });
+    }
+    if (response.status >= 500) {
+      const event: AuthSecurityEvent = { type: "magic_link_verification_error" };
+      options.waitUntil(deferLifecycleTask(() => emitSecurityEvent(options.onSecurityEvent, event)));
+    }
+    return invalidMagicLinkResponse();
+  }
+
   async function codeRequest(incoming: Request): Promise<Response> {
+    const sendsLink = isPostTo(policy, incoming, MAGIC_LINK_SEND_PATH);
     // Finish reading the body while the Worker still owns it. Both admission paths do the same
     // work before the response, even when the consumer checks membership in a remote database.
     const request = await bufferedRequest(incoming);
@@ -1125,20 +1273,69 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
           const email = await requestEmail(request);
           if (!email) return;
           if (!(await authorizeEmail(email))) {
-            await emitSecurityEvent(options.onSecurityEvent, { email, type: "email_otp_delivery_suppressed" });
+            await emitSecurityEvent(options.onSecurityEvent, {
+              email,
+              type: sendsLink ? "magic_link_delivery_suppressed" : "email_otp_delivery_suppressed",
+            });
             return;
           }
-          const response = await auth.handler(await sessionRequest(policy, request, nativeTransport));
+          const response = await auth.handler(
+            await sessionRequest(policy, sendsLink ? magicLinkSendRequest(request, email) : request, nativeTransport),
+          );
           void response.body?.cancel().catch(() => undefined);
           if (response.status < 500) return;
         } catch {
           // Never forward a provider error, request body, or code to the listener.
         }
-        await emitSecurityEvent(options.onSecurityEvent, { type: "email_otp_issuance_failed" });
+        await emitSecurityEvent(options.onSecurityEvent, {
+          type: sendsLink ? "magic_link_issuance_failed" : "email_otp_issuance_failed",
+        });
       }),
     );
     return genericEmailResponse();
   }
+  function prepareRequest(incoming: Request): ReturnType<typeof prepareAgentRequest> {
+    const { pathname } = new URL(incoming.url);
+    const formPost = providerFormPost(incoming, pathname.slice(policy.basePath.length), providerIds);
+    let prepared: ReturnType<typeof prepareAgentRequest> = {
+      allowMissingOrigin: formPost !== null,
+      request: formPost ?? incoming,
+    };
+    if (agent && !formPost) prepared = prepareAgentRequest(incoming, policy.basePath);
+    if (prepared instanceof Response) return prepared;
+    // Opening a URL must never use up a link, so only the confirmation page's POST can verify one.
+    const method = incoming.method.toUpperCase();
+    const opensLink =
+      pathname === policy.basePath + MAGIC_LINK_VERIFY_PATH && method !== "OPTIONS" && SAFE_METHODS.has(method);
+    return opensLink || !knownPaths.has(pathname) ? new Response(null, { status: 404 }) : prepared;
+  }
+
+  async function admittedResponse(request: Request): Promise<Response> {
+    if (
+      isNativeAuthRequest(policy, request) &&
+      isPostTo(policy, request, SOCIAL_SIGN_IN_PATH) &&
+      !(await hasIdToken(request))
+    ) {
+      return errorResponse(403, "native_id_token_required");
+    }
+    const currentSession = await auth.api.getSession({
+      headers: request.headers,
+      query: { disableCookieCache: true, disableRefresh: true },
+    });
+    if (await isUnauthorizedSessionRequest(policy, authorizeEmail, request, currentSession)) {
+      return withCors(policy, request, errorResponse(401, invalidCredentialsCode));
+    }
+    if (isPostTo(policy, request, MAGIC_LINK_VERIFY_PATH)) {
+      return withCors(policy, request, await verifyMagicLink(request));
+    }
+    const response = await protocolHandler(request);
+    if (!response.ok && isPostTo(policy, request, EMAIL_OTP_SIGN_IN_PATH)) {
+      return withCors(policy, request, failedVerification(response));
+    }
+    const shaped = await shapeSessionTransport(policy, request, response, nativeTransport);
+    return withCors(policy, request, shaped);
+  }
+
   return {
     ...(agentAccess ? { agentAccess } : {}),
     emergencyLockout: async (userId: string): Promise<number> => {
@@ -1152,11 +1349,8 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
       return revokedSessions;
     },
     handler: async (incoming: Request): Promise<Response> => {
-      const prepared = agent
-        ? prepareAgentRequest(incoming, policy.basePath)
-        : { request: incoming, allowMissingOrigin: false };
+      const prepared = prepareRequest(incoming);
       if (prepared instanceof Response) return prepared;
-      if (!knownPaths.has(new URL(incoming.url).pathname)) return new Response(null, { status: 404 });
       const incomingRequest = prepared.request;
       const rejection = await enforceAuthRequest(policy, authorizeEmail, invalidCredentialsCode, incomingRequest, {
         allowMissingOrigin: prepared.allowMissingOrigin,
@@ -1172,19 +1366,7 @@ function createConfiguredAuth<TPolicy extends AuthPolicy>(
       const request = prepared.allowMissingOrigin
         ? incomingRequest
         : await sessionRequest(policy, incomingRequest, nativeTransport);
-      const currentSession = await auth.api.getSession({
-        headers: request.headers,
-        query: { disableCookieCache: true, disableRefresh: true },
-      });
-      if (await isUnauthorizedSessionRequest(policy, authorizeEmail, request, currentSession)) {
-        return withCors(policy, request, errorResponse(401, invalidCredentialsCode));
-      }
-      const response = await auth.handler(request);
-      const shaped =
-        !response.ok && isEmailOtpRequest(policy, request, EMAIL_OTP_SIGN_IN_PATH)
-          ? invalidSignInCodeResponse()
-          : await shapeSessionTransport(policy, request, response, nativeTransport);
-      return withCors(policy, request, shaped);
+      return admittedResponse(request);
     },
     listSessions: (userId: string): Promise<AuthSessionSummary[]> =>
       listAuthSessionsForUser(options.database, policy.tableNames.session, userId),

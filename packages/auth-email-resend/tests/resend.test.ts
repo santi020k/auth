@@ -6,7 +6,9 @@ import {
   createDevelopmentAuthEmailMailbox,
   createLoginCodeEmailRenderer,
   createResendAuthEmailSender,
+  createResendMagicLinkSender,
   renderLoginCodeEmail,
+  renderMagicLinkEmail,
 } from "../src/index.js";
 
 void describe("Resend authentication email", () => {
@@ -162,6 +164,56 @@ void describe("Resend authentication email", () => {
     });
     await sender({ appName: "Example", email: "owner@example.com", otp: "123456" });
     assert.deepEqual(events, ["attempt:owner@example.com", "delivered:email_123"]);
+  });
+
+  void it("renders and sends a sign-in link without exposing it to delivery hooks", async () => {
+    const url = "https://app.example.com/sign-in/link?next=%2F&lang=es#token=secretToken";
+    const message = renderMagicLinkEmail({
+      appName: "A & B",
+      email: " Owner@Example.com ",
+      expiresInMinutes: 5,
+      locale: "es",
+      url,
+    });
+    assert.equal(message.to, "owner@example.com");
+    assert.equal(message.subject, "Inicia sesión en A & B");
+    assert.match(message.html, /href="[^"]+next=%2F&amp;lang=es#token=secretToken"/u);
+    assert.match(message.html, /A &amp; B/u);
+    assert.match(message.text, /vence en 5 minutos/u);
+    assert.ok(message.text.includes(url));
+
+    const metadata: unknown[] = [];
+    let body = "";
+    const send = createResendMagicLinkSender({
+      apiKey: "secret-api-key",
+      fetch: async (input, init) => {
+        body = await new Request(input, init).text();
+        return Response.json({ id: "email_link" });
+      },
+      from: "login@example.com",
+      hooks: {
+        onAttempt: (value) => {
+          metadata.push(value);
+        },
+        onDelivered: (value) => {
+          metadata.push(value);
+        },
+      },
+    });
+    const receipt = await send({ appName: "Example", email: "owner@example.com", url });
+    assert.equal(receipt.messageId, "email_link");
+    assert.ok(body.includes("secretToken"));
+    assert.equal(JSON.stringify([receipt, metadata]).includes("secretToken"), false);
+
+    for (const invalid of ["javascript:alert(1)", "http://app.example.com/link", "/sign-in/link"]) {
+      assert.throws(
+        () => renderMagicLinkEmail({ appName: "Example", email: "owner@example.com", url: invalid }),
+        /auth_email_magic_link_invalid/u,
+      );
+    }
+    const mailbox = createDevelopmentAuthEmailMailbox({ enabled: true, origin: "http://localhost:4321" });
+    await mailbox.sendMagicLink({ appName: "Example", email: "owner@example.com", url: "http://localhost:4321/link" });
+    assert.match(mailbox.messages[0]?.text ?? "", /http:\/\/localhost:4321\/link/u);
   });
 
   void it("exposes codes only through an explicit localhost development mailbox", async () => {

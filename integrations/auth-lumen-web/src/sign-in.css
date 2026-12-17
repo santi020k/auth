@@ -17,15 +17,25 @@
 }
 :where(santi-auth-sign-in, lumen-auth-sign-in) [data-entry],
 :where(santi-auth-sign-in, lumen-auth-sign-in) [data-verify],
-:where(santi-auth-sign-in, lumen-auth-sign-in) [data-passkey] {
+:where(santi-auth-sign-in, lumen-auth-sign-in) [data-passkey],
+:where(santi-auth-sign-in, lumen-auth-sign-in) [data-providers] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
+}
+/* Provider names come from the application and can be longer than a small screen. */
+:where(santi-auth-sign-in, lumen-auth-sign-in) [data-providers] :is(button, lumen-button) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  block-size: auto;
+  white-space: normal;
 }
 :where(santi-auth-sign-in, lumen-auth-sign-in) .field {
   display: grid;
   gap: 0.4rem;
 }
-:where(santi-auth-sign-in, lumen-auth-sign-in) [hidden] {
+:where(santi-auth-sign-in, lumen-auth-sign-in) [hidden],
+:where(santi-auth-sign-in, lumen-auth-sign-in) [data-providers]:empty {
   display: none;
 }
 :where(santi-auth-sign-in, lumen-auth-sign-in) p {

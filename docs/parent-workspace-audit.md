@@ -50,7 +50,8 @@ identity stores.
 - Exact unsafe-request origin enforcement, including separate API and browser origins.
 - Per-consumer secrets, cookies, databases, relying-party IDs, membership decisions, and recovery ownership.
 - Session-time membership revalidation for multi-user consumers.
-- Optional OAuth provider sign-in and account-linking helpers with fresh provider-email policy validation.
+- Optional OAuth and OpenID Connect sign-in and account-linking helpers that require a verified, approved email.
+- Optional single-use email links, and provider ID tokens for web and native apps.
 - Optional Turnstile verification for public email-code requests.
 - Authentication timestamps and reusable recent-authentication guards for sensitive actions.
 - High-entropy, subject-scoped, one-time recovery-code primitives with atomic consumer-owned storage contracts.

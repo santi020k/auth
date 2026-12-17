@@ -136,6 +136,9 @@ immutable version tags, and initial-release requirements.
 - Only the configured owner or identities approved by the consumer may create or update a user.
 - Email codes are hashed in Better Auth storage, expire after ten minutes, and allow five attempts.
 - Passkeys require discoverable credentials and user verification.
+- Social and OpenID Connect sign-in requires an email the provider has verified, unless the application explicitly trusts a
+  directory it controls.
+- Email links work once and need a same-origin `POST`, so opening one never signs anyone in.
 - Machine credentials store only high-entropy token digests, carry explicit scopes, and are accepted only on routes a
   consumer deliberately exposes to automation.
 - Rate limits persist in D1 rather than isolate memory.
@@ -154,6 +157,7 @@ Copyright 2026 [Santiago Molina](https://santi020k.com). Licensed under MIT.
 | ------------------------------------------------------------------ | ----------------------------------------------- |
 | [`@santi020k/auth-cloudflare`](packages/auth-cloudflare/README.md) | Focused installation and usage reference.       |
 | [Upgrade guide](docs/upgrading.md)                                 | Consumer steps between releases.                |
+| [Road to v1](docs/product-plan.md#v09-to-v1)                       | v0.9 scope and evidence needed for stability.   |
 | [Documentation](docs)                                              | Project reference and operating guides.         |
 | [Repository guide](AGENTS.md)                                      | Architecture, conventions, and required checks. |
 

@@ -6,6 +6,7 @@ export function getStaticPaths() {
   return ["elements", "react"].map((framework) => ({ params: { framework } }));
 }
 const { framework } = Astro.params;
+const providers = [{ id: "example", label: "Example SSO" }];
 const page = authSite.page({
   description: "Sign in to the local Auth playground.",
   pathname: framework === "react" ? "/sign-in/react" : "/sign-in/elements",
@@ -16,7 +17,7 @@ const page = authSite.page({
 
 <BaseLayout page={page} documentationOrigin={authSite.options.siteUrl}>
   <div class="preview">
-    {framework === "react" ? <div id="react-root"></div> : <lumen-auth-sign-in></lumen-auth-sign-in>}
+    {framework === "react" ? <div id="react-root"></div> : <lumen-auth-sign-in providers={JSON.stringify(providers)} />}
     <noscript>Enable JavaScript to sign in.</noscript>
   </div>
 </BaseLayout>
@@ -29,7 +30,9 @@ const page = authSite.page({
       import("react"),
       import("@santi020k/auth-lumen-web/react"),
     ]);
-    createRoot(root).render(createElement(SignIn, { successPath: "/" }));
+    createRoot(root).render(
+      createElement(SignIn, { providers: [{ id: "example", label: "Example SSO" }], successPath: "/" }),
+    );
   } else {
     await import("@santi020k/auth-lumen-web/register");
   }

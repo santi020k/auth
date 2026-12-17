@@ -8,3 +8,4 @@ apps/playground/public/app.js.map
 apps/website/public/og/
 apps/website/playwright-report/
 apps/website/test-results/
+.claude/worktrees/

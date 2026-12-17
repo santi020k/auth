@@ -273,4 +273,27 @@ void describe("native auth client", () => {
       /auth_client_base_url_invalid/u,
     );
   });
+
+  void it("exchanges a provider ID token for a stored native session", async () => {
+    const tokenStore = memoryStore();
+    let body: unknown;
+    const { fetchImpl } = fakeServer({
+      "GET /api/auth/get-session": () => Response.json(sessionBody),
+      "POST /api/auth/sign-in/social": () =>
+        Response.json({ redirect: false }, { headers: { [NATIVE_AUTH_TOKEN_HEADER]: signedToken } }),
+    });
+    const client = createNativeAuthClient({
+      baseURL,
+      fetch: (input, init) => {
+        if (typeof init?.body === "string") body = JSON.parse(init.body);
+        return fetchImpl(input, init);
+      },
+      tokenStore,
+    });
+    const result = await client.signInWithIdToken("apple", { nonce: "nonce", token: "jwt" });
+    assert.equal(result.data?.email, "guardian@example.com");
+    assert.equal(tokenStore.value, signedToken);
+    assert.deepEqual(body, { idToken: { nonce: "nonce", token: "jwt" }, provider: "apple" });
+    assert.equal((await client.signInWithIdToken("Not Valid", { token: "jwt" })).ok, false);
+  });
 });

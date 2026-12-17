@@ -101,8 +101,12 @@ function resumeAgentAuthorization(): boolean {
   return true;
 }
 
-async function readLocalMailbox(): Promise<{ createdAt: number; email: string; otp: string } | null> {
-  const response = await fetch("/api/dev/latest-code", { cache: "no-store", headers: { Accept: "application/json" } });
+type LocalMessage = "latest-code" | "latest-link";
+
+async function readLocalMailbox(
+  message: LocalMessage,
+): Promise<{ createdAt: number; email: string; otp: string } | null> {
+  const response = await fetch(`/api/dev/${message}`, { cache: "no-store", headers: { Accept: "application/json" } });
   if (!response.ok) throw new Error("The local code inbox is unavailable.");
   const latest: unknown = await response.json();
   if (
@@ -119,18 +123,20 @@ async function readLocalMailbox(): Promise<{ createdAt: number; email: string; o
   return { createdAt: latest.createdAt, email: latest.email, otp: latest.otp };
 }
 
-async function requestLocalCode(address: string): Promise<string> {
-  const previous = await readLocalMailbox();
-  unwrapAuthResult(await authClient.requestEmailOtp(address));
+async function requestLocalMessage(message: LocalMessage, address: string): Promise<string> {
+  const previous = await readLocalMailbox(message);
+  unwrapAuthResult(
+    message === "latest-code" ? await authClient.requestEmailOtp(address) : await authClient.requestMagicLink(address),
+  );
   // The Worker acknowledges the request before the local mailbox write completes.
   for (let attempt = 0; attempt < 30; attempt += 1) {
-    const row = await readLocalMailbox();
+    const row = await readLocalMailbox(message);
     if (row?.email === address && row.createdAt > (previous?.createdAt ?? 0)) return row.otp;
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 100);
     });
   }
-  throw new Error("No new local code was captured for this email.");
+  throw new Error("No new local message was captured for this email.");
 }
 
 requiredElement(document.getElementById("request-code")).addEventListener("submit", (event) => {
@@ -138,13 +144,24 @@ requiredElement(document.getElementById("request-code")).addEventListener("submi
   void run(async () => {
     otp.value = "";
     const requestedEmail = email.value.trim().toLowerCase();
-    const code = await requestLocalCode(requestedEmail);
+    const code = await requestLocalMessage("latest-code", requestedEmail);
     if (email.value.trim().toLowerCase() === requestedEmail) {
       otp.value = code;
       otp.focus();
       return "Code generated locally and filled in.";
     }
     return "Code generated. Restore the requested email and generate a new code to continue.";
+  });
+});
+
+const localLink = requiredElement(document.querySelector<HTMLAnchorElement>("#local-link"));
+requiredElement(document.getElementById("request-link")).addEventListener("click", () => {
+  if (!email.reportValidity()) return;
+  void run(async () => {
+    localLink.hidden = true;
+    localLink.href = await requestLocalMessage("latest-link", email.value.trim().toLowerCase());
+    localLink.hidden = false;
+    return "Sign-in link generated locally.";
   });
 });
 

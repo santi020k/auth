@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
+import honoPackage from "../../../packages/auth-hono/package.json" with { type: "json" };
 import routeManifest from "../public/og/manifest.json" with { type: "json" };
 import { packageVersion } from "../src/lib/package-version";
 
@@ -109,6 +110,29 @@ test("documents multi-user access without moving product authorization into the 
   await expect(page.locator("#model")).toContainText("Use createMultiUserAuth");
   await expect(page.locator("#revocation")).toContainText("false, resolveSession");
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://auth.santi020k.com/multi-user");
+});
+
+test("distinguishes core, opt-in and preview capabilities and links to support", async ({ page }) => {
+  await page.goto("/packages#capabilities");
+  const support = page.getByRole("region", { name: "Capabilities and support" });
+  const table = support.getByRole("table", { name: "Capability status" });
+  expect(await table.evaluate((element) => element.scrollWidth <= (element.parentElement?.clientWidth ?? 0))).toBe(
+    true,
+  );
+  await expect(table.getByRole("row", { name: /Owner and team sign-in/u })).toContainText("Core");
+  await expect(table.getByRole("row", { name: /Unattended jobs/u })).toContainText("Core");
+  await expect(table.getByRole("row", { name: /Native sign-in/u })).toContainText("Opt-in");
+  await expect(table.getByRole("row", { name: /MCP agent access/u })).toContainText("Preview");
+  await expect(support).toContainText(honoPackage.engines.node);
+  await expect(support).toContainText(honoPackage.peerDependencies.hono);
+  await expect(support.getByRole("link", { name: "release notes" })).toHaveAttribute(
+    "href",
+    "https://github.com/santi020k/auth/releases",
+  );
+  await expect(support.getByRole("link", { name: "Report a vulnerability privately" })).toHaveAttribute(
+    "href",
+    "https://github.com/santi020k/auth/security/advisories/new",
+  );
 });
 
 test("documents package responsibilities and secure operating boundaries", async ({ page }) => {

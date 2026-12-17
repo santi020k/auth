@@ -1,10 +1,12 @@
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 
+import { requireAgentComponent } from "./agent.js";
 import {
   AUTH_SCHEMA_VERSION,
   type AuthMigrationOptions,
   checkAuthSchemaCompatibility,
+  generateAuthAgentMigration,
   planAuthSchemaUpgrade,
 } from "./index.js";
 
@@ -20,6 +22,10 @@ const USAGE = `Usage: auth-migrations <command> [options]
 Commands:
   generate [--prefix <prefix>] [--version <n>] [--out <file>]
       Print the schema as of the given version (default: latest, ${String(AUTH_SCHEMA_VERSION)}) as D1 SQL.
+
+  generate-agent --component <name> [--prefix <prefix>] [--out <file>]
+      Print one agent migration: access, session-revocation, or action-approvals.
+      Install access and session-revocation before enabling agent access.
 
   plan --from <version> [--to <version>] [--prefix <prefix>] [--out <file>]
       Print the additive SQL needed to upgrade between two schema versions.
@@ -67,6 +73,22 @@ async function runGenerate(argv: readonly string[], io: CliIO): Promise<number> 
       : parseVersion(values.version, "auth_migrations_cli_version_invalid");
   const plan = planAuthSchemaUpgrade(0, toVersion, { tablePrefix: values.prefix ?? "" });
   await emit(io, plan.sql, values.out);
+  return 0;
+}
+
+async function runGenerateAgent(argv: readonly string[], io: CliIO): Promise<number> {
+  const { values } = parseArgs({
+    args: [...argv],
+    options: {
+      component: { type: "string", multiple: true },
+      out: { type: "string" },
+      prefix: { type: "string" },
+    },
+    strict: true,
+  });
+  if (values.component?.length !== 1) throw new Error("auth_migrations_cli_single_component_required");
+  const component = requireAgentComponent(values.component[0]);
+  await emit(io, generateAuthAgentMigration({ component, tablePrefix: values.prefix ?? "" }), values.out);
   return 0;
 }
 
@@ -121,6 +143,8 @@ export async function runAuthMigrationsCli(argv: readonly string[], io: CliIO): 
     switch (command) {
       case "generate":
         return await runGenerate(rest, io);
+      case "generate-agent":
+        return await runGenerateAgent(rest, io);
       case "plan":
         return await runPlan(rest, io);
       case "check":

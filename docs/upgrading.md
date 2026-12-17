@@ -23,6 +23,50 @@ and each package's `CHANGELOG.md` records its full history.
 5. Keep the previous exact pin and build available until those checks pass. Leave the additive tables and the
    migration history in place when you roll back.
 
+## 0.8 to 0.9 (in development)
+
+The base schema stays at version 1. Existing sign-in and machine credential integrations need no schema migration
+for the new tooling. Keep the same table prefix and package version across the application.
+
+Exhaustive security event handlers must accept `email_otp_verification_error`. It reports a provider HTTP 5xx
+during code verification without including an address, code or error text. Keep the public invalid-code message
+unchanged and use the event to alert the operator. Exhaustive schema finding handlers should also account for
+`missing_foreign_key` and `missing_trigger` when checking optional agent tables.
+
+Social sign-in changes for applications that set `socialProviders`:
+
+- **Verified email required:** a provider sign-in is now rejected unless the provider reports the email as verified.
+  Versions 0.4.0 through 0.8.0 created a session for an approved address the provider had not verified when no account used that
+  address yet. Rejected attempts emit `credentials_rejected` and return `provider_email_not_verified`.
+  Before upgrading, sign in with each provider in staging. If a directory you control omits the claim, follow
+  [Social and OpenID Connect providers](../packages/auth-cloudflare/README.md#social-and-openid-connect-providers).
+- **Providers that never report a verified email:** sign-in through them now fails, including for accounts that are already
+  linked. Keep email codes or passkeys available to those users.
+- **Review existing accounts:** upgrading does not remove users, linked accounts, or sessions created earlier. Look for `user`
+  rows with `emailVerified = 0` that have a linked `account` row, and confirm each with its owner. For any you cannot confirm,
+  call `emergencyLockout(userId)`, then remove the linked account and any passkeys. Also review passkeys on users who are now
+  verified: a later email-code sign-in removes earlier provider links and sessions, but not passkeys.
+- **Apple:** its callback previously returned `403 request_origin_not_allowed` and now works.
+- **Unlinking:** a user can now unlink their only provider, because the email code remains available.
+
+Exhaustive security event handlers must also accept `provider_account_linked` and `provider_account_unlinked`. If you enable
+`magicLink`, they must accept the `magic_link_*` events. The development mailbox interface gained `sendMagicLink`; add it to
+hand-written test doubles.
+
+Email links, `oidcProviders`, and provider ID tokens are opt-in and need no migration. See
+[Sign-in methods](../packages/auth-cloudflare/README.md#sign-in-methods). To roll back, remove the new options first. Linked
+OIDC accounts stay in the `account` table and are ignored by 0.8. Rolling back also restores the unverified-email behavior, so
+disable `socialProviders` before returning to 0.8.
+
+For the optional MCP preview, follow the [agent migration guide](agent-access.md#prepare-the-app-owned-schema).
+If the v0.8 tables and revocation trigger are already installed, start with the read-only `checkAuthSchema` check.
+Review any differences before adding missing objects. Passing `agentAccess: {}` checks the connector. Set
+`actionApprovals: true` inside that option only for apps that enable the approval workflow. Use the same options
+with `createAuthD1TestHarness` in local tests.
+
+To roll back, disable newly enabled connector routes and revoke affected grants before restoring the previous
+exact pins. Keep the additive objects and migration history. Test session revocation again on the previous build.
+
 ## 0.7 to 0.8
 
 Requirements:

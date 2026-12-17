@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { gitEnvironment } from "./ci-affected.mjs";
 
-test("Quality v2 preserves authentication-wide fallback and downstream browser selection", () => {
+test("Quality preserves authentication-wide fallback and downstream browser selection", () => {
   const cwd = mkdtempSync(join(tmpdir(), "auth-impact-"));
   const env = gitEnvironment();
   const git = (...args) => execFileSync("git", args, { cwd, env, stdio: "pipe" }).toString().trim();

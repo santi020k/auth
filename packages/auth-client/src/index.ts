@@ -6,11 +6,13 @@ import {
   type AuthClientOptions,
   type AuthClientResult,
   type AuthClientSessionIdentity,
+  type AuthProviderIdToken,
   isoDate,
   isRecord,
   normalizeAuthClientError,
   normalizeBasePath,
   normalizeBaseURL,
+  normalizeSocialProvider,
   nullableString,
   parseSessionIdentity,
   requiredString,
@@ -22,6 +24,7 @@ export type {
   AuthClientOptions,
   AuthClientResult,
   AuthClientSessionIdentity,
+  AuthProviderIdToken,
 } from "./shared.js";
 export { normalizeAuthClientError, unwrapAuthResult } from "./shared.js";
 
@@ -42,6 +45,13 @@ export interface AuthClientPasskeySummary {
   name: string | null;
 }
 
+/** One provider linked to the signed-in user. Provider tokens are never included. */
+export interface AuthClientAccountSummary {
+  createdAt: string | null;
+  id: string;
+  providerId: string;
+}
+
 export interface AddPasskeyOptions {
   authenticatorAttachment?: "cross-platform" | "platform";
   name?: string;
@@ -56,6 +66,7 @@ export interface RequestEmailOtpOptions {
 }
 
 export interface AuthSocialFlowOptions {
+  /** A path resolves against the current page, so it also works when the auth API has its own origin. */
   callbackURL?: string;
   disableRedirect?: boolean;
   errorCallbackURL?: string;
@@ -72,19 +83,28 @@ export interface SantiAuthHelpers {
   addPasskey(options?: AddPasskeyOptions): Promise<AuthClientResult<void>>;
   deletePasskey(passkeyId: string): Promise<AuthClientResult<void>>;
   getSession(): Promise<AuthClientResult<AuthClientSessionIdentity | null>>;
+  listAccounts(): Promise<AuthClientResult<readonly AuthClientAccountSummary[]>>;
   listPasskeys(): Promise<AuthClientResult<readonly AuthClientPasskeySummary[]>>;
   listSessions(): Promise<AuthClientResult<readonly AuthClientSessionSummary[]>>;
   linkSocialAccount(provider: string, options?: AuthSocialFlowOptions): Promise<AuthClientResult<AuthSocialFlowResult>>;
   raw: SantiAuthClient;
   requestEmailOtp(email: string, options?: RequestEmailOtpOptions): Promise<AuthClientResult<void>>;
+  /** Emails a sign-in link. The server must configure `magicLink`. */
+  requestMagicLink(email: string, options?: RequestEmailOtpOptions): Promise<AuthClientResult<void>>;
   revokeAllSessions(): Promise<AuthClientResult<void>>;
   revokeOtherSessions(): Promise<AuthClientResult<void>>;
   revokeSession(sessionId: string): Promise<AuthClientResult<void>>;
   renamePasskey(passkeyId: string, name: string): Promise<AuthClientResult<void>>;
   signInWithEmailOtp(email: string, otp: string): Promise<AuthClientResult<void>>;
+  /** Signs in with a token from the provider's SDK instead of a redirect. */
+  signInWithIdToken(provider: string, idToken: AuthProviderIdToken): Promise<AuthClientResult<void>>;
+  /** Uses a link token once. Call it from a user action, not while the confirmation page loads. */
+  signInWithMagicLink(token: string): Promise<AuthClientResult<void>>;
   signInWithPasskey(options?: SignInWithPasskeyOptions): Promise<AuthClientResult<void>>;
   signInWithSocial(provider: string, options?: AuthSocialFlowOptions): Promise<AuthClientResult<AuthSocialFlowResult>>;
   signOut(): Promise<AuthClientResult<void>>;
+  /** Unlinks one account from `listAccounts`. Requires a session created within the last day. */
+  unlinkAccount(accountId: string): Promise<AuthClientResult<void>>;
 }
 
 interface SantiAuthClientConfiguration {
@@ -114,19 +134,25 @@ async function runVoidOperation(operation: () => Promise<unknown>): Promise<Auth
   }
 }
 
-function normalizeSocialProvider(provider: string): string {
-  const normalizedProvider = provider.trim();
-  if (!normalizedProvider || !/^[a-z0-9][a-z0-9_-]{1,63}$/u.test(normalizedProvider)) {
-    throw new Error("auth_social_provider_invalid");
-  }
-  return normalizedProvider;
+function pageURL(value: string | undefined): string | undefined {
+  if (!value?.startsWith("/") || typeof window === "undefined") return value;
+  return new URL(value, window.location.origin).href;
+}
+
+/** Reads the token from a sign-in link and removes it from the address bar and the history entry. */
+export function takeMagicLinkToken(): string | null {
+  if (typeof window === "undefined") return null;
+  const token = new URLSearchParams(window.location.hash.slice(1)).get("token");
+  if (!token) return null;
+  window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  return token;
 }
 
 function socialFlowBody(provider: string, options: AuthSocialFlowOptions | undefined) {
   return {
-    callbackURL: options?.callbackURL,
+    callbackURL: pageURL(options?.callbackURL),
     disableRedirect: options?.disableRedirect,
-    errorCallbackURL: options?.errorCallbackURL,
+    errorCallbackURL: pageURL(options?.errorCallbackURL),
     loginHint: options?.loginHint,
     provider: normalizeSocialProvider(provider),
     scopes: options?.scopes ? [...options.scopes] : undefined,
@@ -278,6 +304,29 @@ function parsePasskeySummary(value: unknown): AuthClientPasskeySummary | null {
   };
 }
 
+function parseAccountSummary(value: unknown): AuthClientAccountSummary | null {
+  if (!isRecord(value)) return null;
+  const id = requiredString(value, "id");
+  const providerId = requiredString(value, "providerId");
+  return id && providerId ? { createdAt: isoDate(value.createdAt), id, providerId } : null;
+}
+
+async function listAccounts(raw: SantiAuthClient): Promise<AuthClientResult<readonly AuthClientAccountSummary[]>> {
+  try {
+    const response: unknown = await raw.listAccounts();
+    const error = responseError(response);
+    if (error.found) return { data: null, error: normalizeAuthClientError(error.value), ok: false };
+    const accounts =
+      isRecord(response) && Array.isArray(response.data) ? response.data.map(parseAccountSummary) : [null];
+    if (accounts.some((value) => value === null)) {
+      return { data: null, error: normalizeAuthClientError(null), ok: false };
+    }
+    return { data: accounts.filter((value) => value !== null), error: null, ok: true };
+  } catch (error: unknown) {
+    return { data: null, error: normalizeAuthClientError(error), ok: false };
+  }
+}
+
 async function listPasskeys(raw: SantiAuthClient): Promise<AuthClientResult<readonly AuthClientPasskeySummary[]>> {
   try {
     const response: unknown = await raw.passkey.listUserPasskeys();
@@ -327,11 +376,16 @@ export function createSantiAuthHelpers(options: Partial<AuthClientOptions> = {})
   const resolved = resolveAuthClientOptions(options);
   const raw = createResolvedClient(resolved);
   const sessionTokens = new Map<string, string>();
+  const post = (path: string, body: Record<string, unknown>, captchaResponse?: string) => {
+    const headers = new Headers(captchaResponse ? { "x-captcha-response": captchaResponse } : {});
+    return runVoidOperation(() => raw.$fetch(path, { body, headers, method: "POST" }));
+  };
 
   return {
     addPasskey: (passkeyOptions) => runVoidOperation(() => raw.passkey.addPasskey(passkeyOptions)),
     deletePasskey: (passkeyId) => runVoidOperation(() => raw.passkey.deletePasskey({ id: passkeyId })),
     getSession: () => getSession(raw),
+    listAccounts: () => listAccounts(raw),
     listPasskeys: () => listPasskeys(raw),
     listSessions: () => listSessions(raw, sessionTokens),
     linkSocialAccount: (provider, socialOptions) =>
@@ -343,6 +397,8 @@ export function createSantiAuthHelpers(options: Partial<AuthClientOptions> = {})
         : undefined;
       return runVoidOperation(() => raw.emailOtp.sendVerificationOtp({ email, type: "sign-in" }, fetchOptions));
     },
+    requestMagicLink: (email, requestOptions) =>
+      post("/sign-in/magic-link", { email }, requestOptions?.captchaResponse),
     revokeAllSessions: async () => {
       const result = await runVoidOperation(() => raw.revokeSessions());
       if (result.ok) sessionTokens.clear();
@@ -374,9 +430,15 @@ export function createSantiAuthHelpers(options: Partial<AuthClientOptions> = {})
     },
     renamePasskey: (passkeyId, name) => runVoidOperation(() => raw.passkey.updatePasskey({ id: passkeyId, name })),
     signInWithEmailOtp: (email, otp) => runVoidOperation(() => raw.signIn.emailOtp({ email, otp })),
+    signInWithIdToken: (provider, { accessToken, nonce, token }) => {
+      const idToken = { token, ...(accessToken ? { accessToken } : {}), ...(nonce ? { nonce } : {}) };
+      return runVoidOperation(() => raw.signIn.social({ idToken, provider: normalizeSocialProvider(provider) }));
+    },
+    signInWithMagicLink: (token) => post("/magic-link/verify", { token }),
     signInWithPasskey: (passkeyOptions) => runPasskeySignIn(raw, passkeyOptions, resolved),
     signInWithSocial: (provider, socialOptions) =>
       runSocialFlow(() => raw.signIn.social(socialFlowBody(provider, socialOptions))),
     signOut: () => runVoidOperation(() => raw.signOut()),
+    unlinkAccount: (accountId) => post("/unlink-account", { accountId }),
   };
 }
